@@ -12,7 +12,7 @@
 
 ### Phase 1: DB & 기반 인프라
 - [x] **Task 01**: 프로젝트 뼈대 & 로깅/에러 인프라 세팅 (Tauri v2 + Axum)
-- [ ] **Task 02**: SQLite DDL 생성 & CRUD 리포지토리
+- [x] **Task 02**: SQLite DDL 생성 & CRUD 리포지토리
 
 ### Phase 2: 3사 실측 파싱 검증 & 크롤러 구축
 - [ ] **Task 03**: 3사 원본 응답 덤프 수집 & 파싱 규칙 확정 (Spike & Fixtures)

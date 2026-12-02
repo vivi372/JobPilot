@@ -1,0 +1,36 @@
+//! 지원 직무 프로필(`job_profiles`) 도메인 엔티티 및 DTO를 정의하는 모델 모듈.
+
+use serde::{Deserialize, Serialize};
+
+/// 사용자 지원 직무별 이력서 매칭, 기술 태그 및 검색 키워드를 보관하는 프로필 엔티티.
+///
+/// - 목적: SQLite `job_profiles` 테이블 행과 Rust 도메인 객체 간의 직렬화/역직렬화 매핑을 제공합니다.
+/// - 입력/인자: 각 필드는 `job_profiles` 테이블 컬럼과 1:1로 대응됩니다.
+/// - 반환값: 해당 없음(데이터 모델 구조체)
+/// - 에러: 해당 없음
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[allow(dead_code)] // Task 03~08 프로필 CRUD 및 서비스 계층에서 사용 예정
+pub struct JobProfile {
+    /// SQLite 자동 증가 기본 키(신규 생성 시 `None`, 저장 후 `Some(id)`).
+    pub id: Option<i64>,
+    /// 사용자가 지정한 직무 프로필 표시 이름(예: `"백엔드 Rust 개발자"`).
+    pub profile_name: String,
+    /// 포트폴리오 또는 GitHub/개인 홈페이지 URL.
+    pub portfolio_url: String,
+    /// 핵심 보유 기술 태그 목록(SQLite `tech_tags` 컬럼에 JSON 배열 문자열로 저장, 기본값 `'[]'`).
+    pub tech_tags: Vec<String>,
+    /// 채용 플랫폼 검색에 사용할 키워드 목록(SQLite `search_keywords` 컬럼에 JSON 배열 문자열로 저장, 기본값 `'[]'`).
+    pub search_keywords: Vec<String>,
+    /// 사람인 자동 지원 시 매칭할 이력서 제목(선택 사항).
+    pub saramin_resume_title: Option<String>,
+    /// 잡코리아 자동 지원 시 매칭할 이력서 제목(선택 사항).
+    pub jobkorea_resume_title: Option<String>,
+    /// 인크루트 자동 지원 시 매칭할 이력서 제목(선택 사항).
+    pub incruit_resume_title: Option<String>,
+    /// 프로필 활성화 여부(SQLite `is_active` INTEGER `0`/`1`과 매핑).
+    pub is_active: bool,
+    /// 레코드 최초 생성 시각(SQLite `CURRENT_TIMESTAMP` 문자열, 신규 생성 시 `None`).
+    pub created_at: Option<String>,
+    /// 레코드 마지막 수정 시각(SQLite `CURRENT_TIMESTAMP` 문자열, 신규 생성 시 `None`).
+    pub updated_at: Option<String>,
+}

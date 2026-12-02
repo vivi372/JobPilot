@@ -77,6 +77,7 @@ mod tests {
     /// - 에러: 포맷 불일치 또는 `trace_id` 누락 시 패닉
     #[test]
     fn test_health_check_propagates_trace_id_to_body_and_return_logs() {
+        let _tracing_guard = trace_util::lock_tracing_for_test();
         let buffer = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let writer = TestBuffer(std::sync::Arc::clone(&buffer));
 

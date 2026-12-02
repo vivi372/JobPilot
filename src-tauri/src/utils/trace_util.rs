@@ -388,6 +388,23 @@ pub fn init_tracing() {
         .try_init();
 }
 
+/// 테스트 실행 중 전역 `tracing` 구독자(`init_tracing`)와 스레드 로컬 `with_default` 구독자 간 interest 경합을 방지하기 위한 프로세스 전역 직렬화 뮤텍스.
+#[cfg(test)]
+static TEST_TRACING_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// 테스트에서 전역/스레드 로컬 `tracing` 구독자를 조작하기 전에 직렬화 락을 획득합니다.
+///
+/// - 목적: `cargo test` 병렬 실행 시 `init_tracing()`과 `tracing::subscriber::with_default` 간의 callsite interest 경합을 방지합니다.
+/// - 입력/인자: 없음
+/// - 반환값: 포이즌 복구가 적용된 `std::sync::MutexGuard<'static, ()>`
+/// - 에러: 패닉으로 뮤텍스가 포이즌된 경우에도 내부 가드를 안전하게 복구하여 반환합니다.
+#[cfg(test)]
+pub(crate) fn lock_tracing_for_test() -> std::sync::MutexGuard<'static, ()> {
+    TEST_TRACING_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -453,6 +470,7 @@ mod tests {
     /// - 에러: 검증 단언 실패 시 패닉
     #[test]
     fn test_create_request_span_and_format_log_line() {
+        let _tracing_guard = lock_tracing_for_test();
         init_tracing();
 
         let span = create_request_span("");
@@ -516,6 +534,7 @@ mod tests {
     /// - 에러: 정규표현식 또는 로그 포맷 단언 실패 시 패닉
     #[test]
     fn test_trace_id_layer_and_formatter_capture_nested_and_recorded_spans() {
+        let _tracing_guard = lock_tracing_for_test();
         let buffer = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let writer_buf = SharedLogBuffer(std::sync::Arc::clone(&buffer));
 

@@ -17,12 +17,14 @@ pub mod helpers;
 /// 공통 에러 빌더 및 분산 추적 로깅 유틸리티 계층.
 pub mod utils;
 
-/// JobPilot Tauri 애플리케이션의 로깅 인프라를 초기화하고 데스크톱 런타임을 실행합니다.
+use tauri::Manager;
+
+/// JobPilot Tauri 애플리케이션의 로깅 인프라 및 SQLite 데이터베이스를 초기화하고 데스크톱 런타임을 실행합니다.
 ///
-/// - 목적: 전역 `tracing` 로거 초기화, 시작 배너 로깅, Tauri 플러그인 및 IPC 커맨드 핸들러 등록 후 이벤트 루프를 시작합니다.
+/// - 목적: 전역 `tracing` 로거 초기화, 시작 배너 로깅, 앱 데이터 디렉터리 내 SQLite 연결 풀(`DbPool`) 초기화 및 Tauri 상태 등록 후 이벤트 루프를 시작합니다.
 /// - 입력/인자: 없음
 /// - 반환값: 없음 (`()` 반환)
-/// - 에러: Tauri 런타임 초기화 또는 이벤트 루프 실행 실패 시 명확한 한글 메시지와 함께 패닉이 발생합니다.
+/// - 에러: Tauri 런타임 초기화, SQLite 마이그레이션 또는 이벤트 루프 실행 실패 시 명확한 한글 메시지와 함께 패닉이 발생합니다.
 fn main() {
     utils::trace_util::init_tracing();
 
@@ -31,8 +33,41 @@ fn main() {
     let _startup_guard = startup_span.enter();
     tracing::info!("JobPilot 백엔드 애플리케이션을 시작합니다.");
 
+    let setup_trace_id = startup_trace_id.clone();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .setup(move |app| {
+            // Tauri 앱 데이터 디렉터리 하위에 영속 SQLite 파일(jobpilot.db)을 열고 DDL을 초기화합니다.
+            let app_data_dir = app.path().app_data_dir().map_err(|err| {
+                tracing::error!(
+                    trace_id = %setup_trace_id,
+                    error = %err,
+                    "애플리케이션 데이터 디렉터리 경로 조회에 실패했습니다."
+                );
+                Box::<dyn std::error::Error>::from(format!(
+                    "애플리케이션 데이터 디렉터리 경로 조회에 실패했습니다: {err}"
+                ))
+            })?;
+            let db_path = app_data_dir.join("jobpilot.db");
+
+            let db_pool = repositories::open_pool(&db_path, &setup_trace_id).map_err(|err| {
+                tracing::error!(
+                    trace_id = %setup_trace_id,
+                    error = %err,
+                    "SQLite 데이터베이스 초기화에 실패했습니다."
+                );
+                Box::<dyn std::error::Error>::from(err)
+            })?;
+
+            app.manage(db_pool);
+            tracing::info!(
+                trace_id = %setup_trace_id,
+                db_path = %db_path.display(),
+                "SQLite 데이터베이스 연결 풀 초기화 및 Tauri 상태 등록을 완료했습니다."
+            );
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![controllers::health_check])
         .run(tauri::generate_context!())
         .expect("JobPilot Tauri 애플리케이션 실행 중 오류가 발생했습니다");
