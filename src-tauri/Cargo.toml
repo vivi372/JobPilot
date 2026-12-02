@@ -1,0 +1,29 @@
+# JobPilot 백엔드 Rust 크레이트 설정
+[package]
+name = "job-pilot"
+version = "0.1.0"
+description = "개인 구직 보조 프로그램 JobPilot"
+edition = "2021"
+
+# Tauri v2 빌드 스크립트 의존성
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+# Task 01 명세 필수 백엔드 크레이트 목록
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "time", "chrono"] }
+uuid = { version = "1", features = ["v4", "fast-rng"] }
+thiserror = "1"
+rusqlite = { version = "0.31", features = ["bundled", "chrono"] }
+axum = "0.7"
+tower-http = { version = "0.5", features = ["cors", "trace"] }
+reqwest = { version = "0.12", features = ["json", "cookies"] }
+scraper = "0.19"
+regex = "1"
+chrono = { version = "0.4", features = ["serde"] }

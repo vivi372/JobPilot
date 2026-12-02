@@ -1,0 +1,25 @@
+# 의존성 및 빌드 산출물
+node_modules/
+dist/
+dist-ssr/
+
+# Rust / Tauri 빌드 산출물
+src-tauri/target/
+
+# 런타임 로그 파일 (일일 작업 로그 logs/*.md 는 제외)
+*.log
+logs/*.log
+src-tauri/logs/
+
+# 환경 변수 파일
+.env
+.env.*
+
+# 운영체제 및 에디터 임시 파일
+.DS_Store
+Thumbs.db
+*.local
+.vscode/*
+!.vscode/extensions.json
+.idea/
+coverage/
