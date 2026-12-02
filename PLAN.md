@@ -15,7 +15,7 @@
 - [x] **Task 02**: SQLite DDL 생성 & CRUD 리포지토리
 
 ### Phase 2: 3사 실측 파싱 검증 & 크롤러 구축
-- [ ] **Task 03**: 3사 원본 응답 덤프 수집 & 파싱 규칙 확정 (Spike & Fixtures)
+- [x] **Task 03**: 3사 원본 응답 덤프 수집 & 파싱 규칙 확정 (Spike & Fixtures)
 - [ ] **Task 04**: 사람인(GET), 잡코리아(POST), 인크루트(GET) 크롤러 모듈 완성
 
 ### Phase 3: 필터링 & 랭킹 엔진
