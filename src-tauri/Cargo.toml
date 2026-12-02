@@ -25,5 +25,6 @@ axum = "0.7"
 tower-http = { version = "0.5", features = ["cors", "trace"] }
 reqwest = { version = "0.12", features = ["json", "cookies"] }
 scraper = "0.19"
+encoding_rs = "0.8"
 regex = "1"
 chrono = { version = "0.4", features = ["serde"] }

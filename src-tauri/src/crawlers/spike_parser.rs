@@ -181,6 +181,58 @@ pub fn parse_saramin_html(html: &str, trace_id: &str) -> Result<Vec<RawJobItem>,
     Ok(items)
 }
 
+/// 잡코리아 `p.etc span.cell` 텍스트가 근무지인지 판별하기 위해 경력/학력/고용형태 토큰을 걸러냅니다.
+///
+/// - 목적: 학력이나 경력 셀이 생략된 공고에서 `"정규직"` 등의 고용형태가 `location`으로 오인 추출되는 현상을 방지합니다.
+/// - 입력/인자: `cell_text` - 정제된 `span.cell` 텍스트
+/// - 반환값: 근무지로 볼 수 있으면 `true`, 경력/학력/고용형태/기타 메타 토큰이면 `false`
+/// - 에러: 없음
+fn is_likely_location_cell(cell_text: &str) -> bool {
+    if cell_text.is_empty() {
+        return false;
+    }
+    let non_location_keywords = [
+        "정규직",
+        "계약직",
+        "인턴",
+        "파견직",
+        "아르바이트",
+        "프리랜서",
+        "위촉직",
+        "연수생",
+        "병역특례",
+        "신입",
+        "경력",
+        "학력무관",
+        "고졸",
+        "초대졸",
+        "대졸",
+        "석사",
+        "박사",
+        "주5일",
+        "주6일",
+        "면접후결정",
+        "회사내규",
+    ];
+    !non_location_keywords
+        .iter()
+        .any(|kw| cell_text.contains(kw))
+}
+
+/// 인크루트 원시 응답 바이트(`EUC-KR` 또는 `UTF-8`)를 UTF-8 문자열로 디코딩합니다.
+///
+/// - 목적: 인크루트가 반환하는 `EUC-KR(CP949)` 바이트 스트림의 한글 깨짐 없이 UTF-8 문자열로 변환합니다.
+/// - 입력/인자: `bytes` - HTTP 응답 또는 로컬 픽스처 원시 바이트 슬라이스
+/// - 반환값: 디코딩된 UTF-8 `String`
+/// - 에러: 없음
+pub fn decode_incruit_bytes(bytes: &[u8]) -> String {
+    if let Ok(utf8) = std::str::from_utf8(bytes) {
+        return utf8.to_string();
+    }
+    let (decoded, _, _) = encoding_rs::EUC_KR.decode(bytes);
+    decoded.into_owned()
+}
+
 /// 잡코리아 `_GI_List` 응답 HTML을 파싱하여 `RawJobItem` 목록으로 반환합니다.
 ///
 /// - 목적: `tr.devloopArea` 내 `button.dev-scrap[data-brazeinfo]`의 파이프(`|`) 구분자(`제목|공고번호|gi_no|등록일|마감일|회사명|mem_sys`)를 안전하게 분할하고 상세 URL·근무지·마감일을 추출합니다.
@@ -248,13 +300,12 @@ pub fn parse_jobkorea_html(html: &str, trace_id: &str) -> Result<Vec<RawJobItem>
 
         let detail_url = format!("https://www.jobkorea.co.kr/Recruit/GI_Read/{external_id}");
 
-        // p.etc span.cell 순서: [0]=경력, [1]=학력, [2]=근무지, [3]=고용형태
-        let location = normalize_optional_text(
-            row.select(&cell_sel)
-                .nth(2)
-                .map(element_clean_text)
-                .as_deref(),
-        );
+        // p.etc span.cell 중 경력/학력/고용형태 키워드를 제외한 실제 근무지 셀만 선택합니다.
+        let location = row
+            .select(&cell_sel)
+            .map(element_clean_text)
+            .find(|text| is_likely_location_cell(text))
+            .and_then(|text| normalize_optional_text(Some(&text)));
 
         let deadline_text = row
             .select(&date_sel)
@@ -436,9 +487,9 @@ mod tests {
     /// 인크루트 실측 HTML 덤프(`fixtures/incruit_sample.html`) 파싱 결과를 검증합니다.
     #[test]
     fn incruit_fixture_parses_items_and_full_urls() {
-        // 인크루트 상단 메타/타이틀 일부에 비UTF-8(EUC-KR) 바이트가 섞여 있을 수 있어 lossy 디코딩을 사용합니다.
+        // 인크루트 응답은 EUC-KR 바이트를 포함하므로 decode_incruit_bytes로 UTF-8 변환 후 파싱합니다.
         let bytes = include_bytes!("../../../fixtures/incruit_sample.html");
-        let html = String::from_utf8_lossy(bytes);
+        let html = decode_incruit_bytes(bytes);
         let items = parse_incruit_html(&html, "test-incruit-001")
             .expect("인크루트 픽스처 파싱에 실패했습니다");
 
