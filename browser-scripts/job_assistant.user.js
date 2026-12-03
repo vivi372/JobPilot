@@ -1151,13 +1151,22 @@
                     } else if (targetTitle) {
                         // #btnResumeChange 클릭 후 열리는 별도 이력서 선택 레이어/목록에서 목표 이력서 탐색
                         let foundPopupResume = false;
+                        let resumePopupAlreadyOpen = false;
                         const popupRoots = document.querySelectorAll(
-                            'div[id*="resume"], div[class*="resume"], div[role="dialog"], div[id*="layer"], .rquickbanner-container'
+                            'div[id*="resume"], div[class*="resume"], div[role="dialog"], div[id*="layer"], div[class*="layer"], div[class*="modal"], div[class*="pop"], div[id*="pop"], .rquickbanner-container'
                         );
                         for (let p = 0; p < popupRoots.length; p += 1) {
                             const rootEl = popupRoots[p];
-                            if (rootEl.id === 'applyLayerIncFormView' || rootEl.id === 'layerJobForm' || !isElementVisible(rootEl)) {
+                            if (
+                                rootEl.id === 'applyLayerIncFormView' ||
+                                rootEl.id === 'layerJobForm' ||
+                                (typeof rootEl.closest === 'function' && rootEl.closest('#layerJobForm')) ||
+                                !isElementVisible(rootEl)
+                            ) {
                                 continue;
+                            }
+                            if (rootEl.querySelector('input[type="radio"]')) {
+                                resumePopupAlreadyOpen = true;
                             }
                             if (selectResumeInContainer(rootEl, session.target_resume_title)) {
                                 foundPopupResume = true;
@@ -1176,7 +1185,7 @@
                             }
                         }
 
-                        if (!foundPopupResume && incruitChangeAttempts < 6) {
+                        if (!foundPopupResume && !resumePopupAlreadyOpen && incruitChangeAttempts < 6) {
                             const changeBtn = container.querySelector('#btnResumeChange');
                             if (changeBtn && isElementVisible(changeBtn)) {
                                 incruitChangeAttempts += 1;
@@ -1368,6 +1377,17 @@
         }
 
         if (openerBtn && isElementVisible(openerBtn)) {
+            const openerCompact = normalizeCompactText(openerBtn.textContent || '');
+            if (openerCompact.includes('홈페이지')) {
+                applyOpenerClicked = true;
+                console.info('[구직비서] 홈페이지 지원 공고이므로 자동 클릭을 건너뜁니다:', platform);
+                return;
+            }
+            if (platform === 'JOBKOREA' && !openerCompact.includes('즉시지원')) {
+                applyOpenerClicked = true;
+                console.info('[구직비서] 즉시 지원 버튼이 아니므로 자동 클릭을 건너뜁니다:', openerCompact);
+                return;
+            }
             applyOpenerClicked = true;
             console.info('[구직비서] 지원 모달 열기 버튼 자동 클릭:', platform);
             openerBtn.click();
