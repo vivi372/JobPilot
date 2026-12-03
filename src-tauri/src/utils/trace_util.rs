@@ -107,7 +107,7 @@ where
         attrs.record(&mut visitor);
 
         if let (Some(trace_id), Some(span)) = (visitor.trace_id, ctx.span(id)) {
-            span.extensions_mut().insert(TraceIdExtension(trace_id));
+            span.extensions_mut().replace(TraceIdExtension(trace_id));
         }
     }
 
@@ -122,7 +122,7 @@ where
         values.record(&mut visitor);
 
         if let (Some(trace_id), Some(span)) = (visitor.trace_id, ctx.span(id)) {
-            span.extensions_mut().insert(TraceIdExtension(trace_id));
+            span.extensions_mut().replace(TraceIdExtension(trace_id));
         }
     }
 }

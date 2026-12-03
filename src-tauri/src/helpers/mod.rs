@@ -5,3 +5,6 @@ pub mod text_cleaner_helper;
 
 /// 공고 상세 본문 내 재택근무 판별, 기술 스택 정규식 추출, 섹션 요약 헬퍼 모듈.
 pub mod tech_stack_helper;
+
+/// 3사 채용 플랫폼 검색 URL 및 Form-Data 페이로드 조립 헬퍼 모듈.
+pub mod query_builder_helper;
