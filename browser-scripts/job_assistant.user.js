@@ -72,6 +72,9 @@
     /** 인크루트 `[이력서 변경]` 버튼 클릭 시도 횟수 */
     let incruitChangeAttempts = 0;
 
+    /** 인크루트 `[이력서 변경]` 마지막 클릭 시각 (MutationObserver 연타 방지용 쿨다운) */
+    let lastIncruitClickAt = 0;
+
     /** 공고 상세 페이지 진입 시 `[입사지원]`/`[즉시 지원]`/`[바로지원]` 열기 버튼을 자동 클릭했는지 여부 */
     let applyOpenerClicked = false;
 
@@ -1201,9 +1204,15 @@
                                 });
                             }
                         } else if (incruitChangeAttempts < 6) {
+                            const now = Date.now();
+                            if (now - lastIncruitClickAt < 1200) {
+                                // MutationObserver 연타로 모달이 열리기 전에 재클릭되는 것을 방지한다.
+                                return;
+                            }
                             const changeBtn = container.querySelector('#btnResumeChange');
                             if (changeBtn && isElementVisible(changeBtn)) {
                                 incruitChangeAttempts += 1;
+                                lastIncruitClickAt = now;
                                 console.info('[구직비서][INCRUIT] 이력서 변경 클릭 시도:', incruitChangeAttempts, {
                                     currentTitle,
                                     targetTitle,
@@ -1213,7 +1222,7 @@
                                     if (!resumeSelected && currentSession) {
                                         dispatchPlatformHandler(currentSession);
                                     }
-                                }, 900);
+                                }, 1300);
                             }
                         }
                     }
@@ -1510,6 +1519,7 @@
         applyReported = false;
         jobkoreaExpandAttempts = 0;
         incruitChangeAttempts = 0;
+        lastIncruitClickAt = 0;
         applyOpenerClicked = false;
         saraminResumeTypeClicked = false;
         currentSession = null;
