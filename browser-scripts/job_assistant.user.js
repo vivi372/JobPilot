@@ -67,6 +67,15 @@
     /** 잡코리아 `[이력서 변경]` 아코디언 버튼을 이미 클릭해 펼쳤는지 여부 */
     let jobkoreaAccordionExpanded = false;
 
+    /** 공고 상세 페이지 진입 시 `[입사지원]`/`[즉시 지원]`/`[바로지원]` 열기 버튼을 자동 클릭했는지 여부 */
+    let applyOpenerClicked = false;
+
+    /** 사람인 지원 모달에서 `[사람인 이력서로 지원]` 양식 선택 버튼을 이미 클릭했는지 여부 */
+    let saraminResumeTypeClicked = false;
+
+    /** 인크루트 지원 레이어에서 `[이력서 변경]` 버튼을 이미 클릭했는지 여부 */
+    let incruitResumeChangeClicked = false;
+
     /** 현재 페이지 URL에 매칭되어 활성화된 공고 세션 객체 */
     let currentSession = null;
 
@@ -498,6 +507,33 @@
     function isFinalSubmitElement(element) {
         if (!element || element.nodeType !== 1) {
             return false;
+        }
+
+        // 공고 상세 페이지의 모달 열기 버튼 및 이력서 변경 버튼은 절대 최종 제출 버튼으로 간주하지 않는다.
+        if (
+            typeof element.matches === 'function' &&
+            element.matches(
+                'button.sri_btn_lg, #btnLayerApply, [data-sentry-component="ApplyButton"], .btn-change, .dev-btn-change, .dev-btn-submit-change, .btn_apply_form_close, #btnResumeChange'
+            )
+        ) {
+            return false;
+        }
+        const inlineOnclick = element.getAttribute ? element.getAttribute('onclick') || '' : '';
+        if (
+            inlineOnclick.includes('quickApplyForm') ||
+            inlineOnclick.includes('goAIR') ||
+            inlineOnclick.includes('openResumeList')
+        ) {
+            return false;
+        }
+
+        if (
+            typeof element.matches === 'function' &&
+            element.matches(
+                'div.wrap_global_apply div.area_btns button, div.page-footer button.dev-btn-apply, div.rquickbanner-btm-fix-btn button, [data-click-code-name="입사지원_btn"]'
+            )
+        ) {
+            return true;
         }
 
         const domType = String(element.type || '').trim().toLowerCase();
@@ -1035,8 +1071,8 @@
             /apply|onpass|support|jobpost_apply/i.test(window.location.href);
         const selector =
             platform === 'SARAMIN'
-                ? 'div.wrap_layer_apply, div.layer_apply, #apply_layer, .layer_pop_apply'
-                : 'div[class*="layer"], div[id*="apply"], div[class*="apply"], div[class*="resume"], ul[class*="resume"], .popup_apply, .modal_apply, div[role="dialog"], form[name*="apply"]';
+                ? 'div.wrap_global_apply, div.wrap_layer_apply, div.layer_apply, #apply_layer, .layer_pop_apply'
+                : 'div.rquickbanner-container, #applyLayerMainApplyInfo, div[class*="layer"], div[id*="apply"], div[class*="apply"], div[class*="resume"], ul[class*="resume"], .popup_apply, .modal_apply, div[role="dialog"], form[name*="apply"]';
 
         const matched = document.querySelectorAll(selector);
         const containers = [];
@@ -1053,6 +1089,44 @@
 
         for (let i = 0; i < containers.length; i += 1) {
             const container = containers[i];
+
+            if (platform === 'SARAMIN' && !saraminResumeTypeClicked && !resumeSelected) {
+                const hasResumeChoice = Boolean(
+                    container.querySelector('input[type="radio"], [class*="resume"], [id*="resume"]')
+                );
+                if (!hasResumeChoice) {
+                    const typeButtons = container.querySelectorAll('button');
+                    for (let j = 0; j < typeButtons.length; j += 1) {
+                        const btn = typeButtons[j];
+                        if (!isElementVisible(btn)) {
+                            continue;
+                        }
+                        const compact = normalizeCompactText(btn.textContent || '');
+                        if (compact.includes('사람인이력서로지원')) {
+                            saraminResumeTypeClicked = true;
+                            btn.click();
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (platform === 'INCRUIT' && !resumeSelected) {
+                const currentResumeEl = container.querySelector('#applyLayerIncFormView .rc-txt-ellipsis');
+                const currentTitle = currentResumeEl ? normalizeText(currentResumeEl.textContent || '') : '';
+                const targetTitle = session.target_resume_title ? normalizeText(session.target_resume_title) : '';
+                if (targetTitle && currentTitle && (currentTitle === targetTitle || currentTitle.includes(targetTitle))) {
+                    resumeSelected = true;
+                    showToast(session.target_resume_title);
+                } else if (!incruitResumeChangeClicked && targetTitle) {
+                    const changeBtn = container.querySelector('#btnResumeChange');
+                    if (changeBtn && isElementVisible(changeBtn)) {
+                        incruitResumeChangeClicked = true;
+                        changeBtn.click();
+                    }
+                }
+            }
+
             if (!resumeSelected) {
                 const selected = selectResumeInContainer(container, session.target_resume_title);
                 if (selected) {
@@ -1060,12 +1134,18 @@
                     showToast(session.target_resume_title);
                 }
             }
-            attachSubmitListeners(container, session);
+
+            // 사람인은 모달 하단 제출 영역(.area_btns), 인크루트는 .rquickbanner-btm-fix-btn 우선 감시
+            const submitScope =
+                (platform === 'SARAMIN' && container.querySelector('.area_btns')) ||
+                (platform === 'INCRUIT' && container.querySelector('.rquickbanner-btm-fix-btn')) ||
+                container;
+            attachSubmitListeners(submitScope, session);
         }
     }
 
     /**
-     * 잡코리아 입사지원 팝업/모달을 감지하고 필요 시 `[이력서 변경]` 아코디언을 펼친 뒤 이력서를 선택합니다.
+     * 잡코리아 입사지원 팝업/모달(`div.apply-page`, `/Recruit/OnPass`)을 감지하고 필요 시 `[변경]` 클릭 ➔ 이력서 선택 ➔ `[변경하기]`를 수행합니다.
      *
      * @param {object} session - 활성 공고 세션 객체
      * @returns {void}
@@ -1076,7 +1156,7 @@
             Boolean(window.opener) ||
             /apply|onpass|support/i.test(window.location.href);
         const modalSelector =
-            'div[class*="apply"], div[id*="apply"], div[class*="layer_apply"], div[class*="modal"], div[class*="popup"], div[role="dialog"], .popup_apply, section[class*="apply"], form[class*="apply"]';
+            'div.apply-page, div[class*="apply"], div[id*="apply"], div[class*="layer_apply"], div[class*="modal"], div[class*="popup"], div[role="dialog"], .popup_apply, section[class*="apply"], form[class*="apply"]';
         const matched = document.querySelectorAll(modalSelector);
         const containers = [];
 
@@ -1095,39 +1175,71 @@
             return;
         }
 
-        const hasTargetTitle = Boolean(
-            session.target_resume_title && String(session.target_resume_title).trim()
-        );
+        const targetTitleRaw = session.target_resume_title ? String(session.target_resume_title).trim() : '';
+        const hasTargetTitle = Boolean(targetTitleRaw);
 
         for (let i = 0; i < containers.length; i += 1) {
             const container = containers[i];
+            const resumeSection = container.querySelector('.dev-jobkorea-resume') || container;
 
-            if (!jobkoreaAccordionExpanded && !resumeSelected && hasTargetTitle) {
-                const changeButtons = container.querySelectorAll(
-                    'button, a, input[type="button"], span[role="button"]'
-                );
-                for (let j = 0; j < changeButtons.length; j += 1) {
-                    const btn = changeButtons[j];
-                    if (!isElementVisible(btn)) {
-                        continue;
+            // 1단계: 현재 선택된 이력서 제목이 목표와 이미 일치하면 바로 완료 처리
+            if (!resumeSelected && hasTargetTitle) {
+                const currentResumeEl = resumeSection.querySelector('.section-content .resume-name');
+                if (
+                    currentResumeEl &&
+                    matchResumeText(
+                        currentResumeEl.textContent || '',
+                        normalizeText(targetTitleRaw),
+                        normalizeCompactText(targetTitleRaw)
+                    )
+                ) {
+                    resumeSelected = true;
+                    showToast(targetTitleRaw);
+                }
+            }
+
+            // 2단계: 다른 이력서가 선택되어 있으면 [변경] 버튼 클릭 후 목록에서 선택하고 [변경하기] 클릭
+            if (!resumeSelected && hasTargetTitle) {
+                const optionWrapper = resumeSection.querySelector('.option-wrapper');
+                const isOptionOpen = optionWrapper ? isElementVisible(optionWrapper) : false;
+
+                if (!isOptionOpen && !jobkoreaAccordionExpanded) {
+                    const changeBtn =
+                        resumeSection.querySelector('button.dev-jobkorea-resume-change, button.dev-btn-change') ||
+                        null;
+                    if (changeBtn && isElementVisible(changeBtn)) {
+                        jobkoreaAccordionExpanded = true;
+                        changeBtn.click();
+                        attachSubmitListeners(container.querySelector('.page-footer') || container, session);
+                        return;
                     }
-                    const labels = extractCompactLabels(btn);
-                    let isResumeChangeBtn = false;
-                    for (let k = 0; k < labels.length; k += 1) {
-                        if (labels[k].includes('이력서변경')) {
-                            isResumeChangeBtn = true;
+                }
+
+                if (isOptionOpen && optionWrapper) {
+                    const normalizedTarget = normalizeText(targetTitleRaw);
+                    const compactTarget = normalizeCompactText(targetTitleRaw);
+                    const radios = optionWrapper.querySelectorAll('input[name="R_No_radio"], input[type="radio"]');
+                    let matchedRadio = null;
+
+                    for (let r = 0; r < radios.length; r += 1) {
+                        const radio = radios[r];
+                        const dataTitle = radio.getAttribute('data-title') || '';
+                        const labelInfo = resolveRadioLabelInfo(optionWrapper, radio);
+                        const candidate = dataTitle || labelInfo.text;
+                        if (matchResumeText(candidate, normalizedTarget, compactTarget)) {
+                            matchedRadio = { radio, labelEl: labelInfo.labelEl };
                             break;
                         }
                     }
-                    if (
-                        isResumeChangeBtn &&
-                        !isFinalSubmitElement(btn) &&
-                        !isExcludedActionElement(btn)
-                    ) {
-                        jobkoreaAccordionExpanded = true;
-                        btn.click();
-                        attachSubmitListeners(container, session);
-                        return;
+
+                    if (matchedRadio) {
+                        activateSafeResumeTarget(matchedRadio.labelEl || matchedRadio.radio, matchedRadio.radio);
+                        const applyChangeBtn = optionWrapper.querySelector('.dev-btn-submit-change, .btn-submit-change');
+                        if (applyChangeBtn && isElementVisible(applyChangeBtn)) {
+                            applyChangeBtn.click();
+                        }
+                        resumeSelected = true;
+                        showToast(targetTitleRaw);
                     }
                 }
             }
@@ -1139,7 +1251,42 @@
                     showToast(session.target_resume_title);
                 }
             }
-            attachSubmitListeners(container, session);
+            attachSubmitListeners(container.querySelector('.page-footer') || container, session);
+        }
+    }
+
+    /**
+     * 공고 상세 페이지 진입 시 플랫폼별 `[입사지원]`/`[즉시 지원]`/`[바로지원]` 열기 버튼을 1회 자동 클릭합니다.
+     *
+     * @param {string} platform - 현재 플랫폼 (`'SARAMIN'`, `'JOBKOREA'`, `'INCRUIT'`)
+     * @returns {void}
+     */
+    function tryAutoOpenApplyModal(platform) {
+        if (applyOpenerClicked || resumeSelected) {
+            return;
+        }
+        if (
+            document.querySelector('div.wrap_global_apply, div.apply-page, div.rquickbanner-container') ||
+            /OnPass|apply|jobpost_apply/i.test(window.location.href)
+        ) {
+            applyOpenerClicked = true;
+            return;
+        }
+
+        let openerBtn = null;
+        if (platform === 'SARAMIN') {
+            openerBtn = document.querySelector(
+                'button.sri_btn_lg[onclick*="quickApplyForm"], button.for_btn_event[onclick*="quickApplyForm"]'
+            );
+        } else if (platform === 'JOBKOREA') {
+            openerBtn = document.querySelector('button[data-sentry-component="ApplyButton"]');
+        } else if (platform === 'INCRUIT') {
+            openerBtn = document.querySelector('#btnLayerApply');
+        }
+
+        if (openerBtn && isElementVisible(openerBtn)) {
+            applyOpenerClicked = true;
+            openerBtn.click();
         }
     }
 
@@ -1151,6 +1298,10 @@
      */
     function dispatchPlatformHandler(session) {
         const platform = detectCurrentPlatform(window.location.hostname);
+        if (!platform) {
+            return;
+        }
+        tryAutoOpenApplyModal(platform);
         if (platform === 'SARAMIN' || platform === 'INCRUIT') {
             handleSaraminOrIncruitMutation(session, platform);
         } else if (platform === 'JOBKOREA') {
@@ -1239,6 +1390,9 @@
         resumeSelected = false;
         applyReported = false;
         jobkoreaAccordionExpanded = false;
+        applyOpenerClicked = false;
+        saraminResumeTypeClicked = false;
+        incruitResumeChangeClicked = false;
         currentSession = null;
 
         const existingToast = document.getElementById(TOAST_ELEMENT_ID);
