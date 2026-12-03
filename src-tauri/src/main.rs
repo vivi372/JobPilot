@@ -61,6 +61,7 @@ fn main() {
             })?;
 
             let db_pool_for_service = db_pool.clone();
+            let db_pool_for_axum = db_pool.clone();
             app.manage(db_pool);
 
             // 네트워크 호출 없이 공고 수집·필터·RRF 랭킹 오케스트레이션 서비스를 초기화해 Tauri 상태에 등록합니다.
@@ -85,10 +86,31 @@ fn main() {
             })?;
             app.manage(llm_service);
 
+            // 브라우저 유저스크립트 연동을 위한 인메모리 Active Job 세션 관리자 등록 및 로컬 Axum HTTP 서버를 백그라운드 실행합니다.
+            let session_service = services::SessionService::new();
+            app.manage(session_service.clone());
+
+            let axum_state = controllers::axum_api_controller::AxumAppState {
+                db_pool: db_pool_for_axum,
+                session_service,
+                event_emitter: std::sync::Arc::new(app.handle().clone()),
+            };
+            tauri::async_runtime::spawn(async move {
+                if let Err(err) = controllers::axum_api_controller::run_axum_server(axum_state).await
+                {
+                    tracing::error!(
+                        code = %err.code,
+                        trace_id = %err.trace_id,
+                        "로컬 Axum 세션 서버가 오류로 중단되었지만 Tauri 데스크톱 앱은 정상 유지됩니다: {}",
+                        err.message
+                    );
+                }
+            });
+
             tracing::info!(
                 trace_id = %setup_trace_id,
                 db_path = %db_path.display(),
-                "SQLite 데이터베이스 연결 풀, CrawlService 및 LlmService 상태 등록을 완료했습니다."
+                "SQLite 데이터베이스 연결 풀, CrawlService, LlmService 및 SessionService/Axum 서버 등록을 완료했습니다."
             );
             Ok(())
         })

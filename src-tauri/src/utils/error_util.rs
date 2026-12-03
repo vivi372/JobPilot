@@ -27,6 +27,10 @@ pub enum AppDomain {
     Rank,
     /// Gemini API 연동 LLM 검색어 증강 도메인 (`LLM`).
     Llm,
+    /// Active Job 세션 조회·상태 반영 도메인 (`SESSION`).
+    Session,
+    /// 로컬 Axum HTTP 서버 바인딩 및 요청 처리 도메인 (`AXUM`).
+    Axum,
 }
 
 #[allow(dead_code)] // Task 02~08 에러 코드 빌더 및 직렬화 경로에서 사용 예정
@@ -48,6 +52,8 @@ impl AppDomain {
             Self::Filter => "FILTER",
             Self::Rank => "RANK",
             Self::Llm => "LLM",
+            Self::Session => "SESSION",
+            Self::Axum => "AXUM",
         }
     }
 }
@@ -744,5 +750,63 @@ mod tests {
             Some(AppDomain::Llm)
         );
         assert!(serde_json::from_str::<AppDomain>("\"GEMINI\"").is_err());
+    }
+
+    /// Task 07에서 추가된 `Session`·`Axum` 도메인 및 표준 에러/경고 코드 생성과 JSON 직렬화·역직렬화를 검증합니다.
+    ///
+    /// - 목적: `SESSION_WARN_NOT_FOUND`, `SESSION_ERROR_UPDATE_FAILED`, `AXUM_ERROR_BIND` 코드 생성 및 `"SESSION"`·`"AXUM"` JSON 왕복을 확인합니다.
+    /// - 입력/인자: 없음
+    /// - 반환값: 없음 (`()` 반환)
+    /// - 에러: 검증 단언 실패 시 패닉
+    #[test]
+    fn test_task07_session_and_axum_domain_error_codes_and_serde_roundtrip() {
+        assert_eq!(
+            build_error_code(AppDomain::Session, UxTag::Warn, "NOT_FOUND"),
+            "SESSION_WARN_NOT_FOUND"
+        );
+        assert_eq!(
+            build_error_code(AppDomain::Session, UxTag::Error, "UPDATE_FAILED"),
+            "SESSION_ERROR_UPDATE_FAILED"
+        );
+        assert_eq!(
+            build_error_code(AppDomain::Axum, UxTag::Error, "BIND"),
+            "AXUM_ERROR_BIND"
+        );
+
+        let session_resp = AppErrorResponse::new(
+            AppDomain::Session,
+            UxTag::Error,
+            "UPDATE_FAILED",
+            "지원 완료 상태 DB 반영에 실패했습니다.",
+            "trace-session-01",
+        );
+        assert_eq!(session_resp.code, "SESSION_ERROR_UPDATE_FAILED");
+        assert_eq!(session_resp.trace_id, "trace-session-01");
+
+        let axum_resp = AppErrorResponse::new(
+            AppDomain::Axum,
+            UxTag::Error,
+            "BIND",
+            "로컬 Axum 서버 포트 바인딩에 실패했습니다.",
+            "trace-axum-01",
+        );
+        assert_eq!(axum_resp.code, "AXUM_ERROR_BIND");
+        assert_eq!(axum_resp.trace_id, "trace-axum-01");
+
+        let session_json = serde_json::to_string(&AppDomain::Session)
+            .expect("AppDomain::Session 직렬화에 성공해야 합니다");
+        assert_eq!(session_json, "\"SESSION\"");
+        assert_eq!(
+            serde_json::from_str::<AppDomain>(&session_json).ok(),
+            Some(AppDomain::Session)
+        );
+
+        let axum_json = serde_json::to_string(&AppDomain::Axum)
+            .expect("AppDomain::Axum 직렬화에 성공해야 합니다");
+        assert_eq!(axum_json, "\"AXUM\"");
+        assert_eq!(
+            serde_json::from_str::<AppDomain>(&axum_json).ok(),
+            Some(AppDomain::Axum)
+        );
     }
 }

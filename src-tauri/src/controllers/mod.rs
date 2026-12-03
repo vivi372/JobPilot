@@ -1,6 +1,8 @@
 //! IPC 커맨드 및 향후 HTTP 라우팅 진입점 역할을 담당하는 컨트롤러 계층 모듈.
 //! 본 계층은 요청 언패킹, `trace_id` 스팬 바인딩 및 하위 계층 위임만 수행하며 비즈니스/DB 로직을 포함하지 않습니다.
 
+/// 브라우저 유저스크립트 연동 로컬 Axum REST API 컨트롤러 모듈.
+pub mod axum_api_controller;
 /// 직무 프로필 기반 AI 검색 키워드 증강 등 프로필 도메인 IPC 커맨드 컨트롤러 모듈.
 pub mod profile_controller;
 

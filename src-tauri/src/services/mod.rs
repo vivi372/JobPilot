@@ -9,6 +9,8 @@ pub mod filter_service;
 pub mod llm_service;
 /// 다중 검색어 RRF(k=60) 앙상블 랭킹 및 매칭 점수(0~100) 산출 서비스 모듈.
 pub mod ranking_service;
+/// 브라우저 입사지원 연동을 위한 인메모리 활성 공고 세션 관리 서비스 모듈.
+pub mod session_service;
 
 #[allow(unused_imports)] // Task 08 Tauri IPC 커맨드 연결 전 바이너리 크레이트 미참조 경로 허용
 pub use crawl_service::CrawlService;
@@ -18,3 +20,5 @@ pub use filter_service::FilterService;
 pub use llm_service::{LlmConfig, LlmService};
 #[allow(unused_imports)] // 서비스·컨트롤러 계층 외부 재사용 경로 허용
 pub use ranking_service::RankingService;
+#[allow(unused_imports)] // Task 07~08 Axum 세션 컨트롤러 및 Tauri IPC 상태 등록에서 사용
+pub use session_service::SessionService;

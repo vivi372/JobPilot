@@ -24,7 +24,7 @@
 - [x] **Task 06**: Gemini API 연동 LLM 다중 검색어 증강 모듈
 
 ### Phase 4: 연동 & 프론트엔드 데이터 바인딩
-- [ ] **Task 07**: Axum 로컬 세션 서버 & Tampermonkey 브라우저 연동 스크립트
+- [x] **Task 07**: Axum 로컬 세션 서버 & Tampermonkey 브라우저 연동 스크립트
 - [ ] **Task 08**: 프론트엔드 데이터 통신 계층 (Tauri IPC 훅 & Zustand 스토어)
 
 ---
