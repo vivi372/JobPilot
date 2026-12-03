@@ -92,6 +92,7 @@ mod tests {
             );
 
         let custom_result = tracing::subscriber::with_default(subscriber, || {
+            tracing::callsite::rebuild_interest_cache();
             let custom = health_check(Some("health-custom-777".to_string()))
                 .expect("명시적 trace_id 상태 점검은 성공해야 합니다");
             let generated = health_check(None)

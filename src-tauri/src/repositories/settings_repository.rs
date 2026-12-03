@@ -360,6 +360,7 @@ mod tests {
         let pool = open_in_memory_pool("settings-log-init").expect("인메모리 풀 생성 실패");
 
         tracing::subscriber::with_default(subscriber, || {
+            tracing::callsite::rebuild_interest_cache();
             let payload = AppSettings {
                 id: 1,
                 gemini_api_key: Some("unmasked-secret-key-999".to_string()),

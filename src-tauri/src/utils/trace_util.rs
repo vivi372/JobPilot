@@ -346,8 +346,13 @@ pub fn format_log_line(
 /// - 반환값: 없음 (`()` 반환)
 /// - 에러: 중복 초기화 시 `.try_init()`을 통해 패닉 없이 무시하며, 로그 파일 생성 실패 시에도 콘솔 로깅은 정상 동작합니다.
 pub fn init_tracing() {
+    #[cfg(not(test))]
     let env_filter =
         EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    // 테스트 빌드에서는 병렬 테스트 중 db::query 콜사이트 interest가 never로 캐싱되지 않도록 debug를 허용합니다.
+    #[cfg(test)]
+    let env_filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("info,db::query=debug"));
 
     let stdout_layer = tracing_subscriber::fmt::layer()
         .with_ansi(false)
@@ -400,9 +405,12 @@ static TEST_TRACING_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// - 에러: 패닉으로 뮤텍스가 포이즌된 경우에도 내부 가드를 안전하게 복구하여 반환합니다.
 #[cfg(test)]
 pub(crate) fn lock_tracing_for_test() -> std::sync::MutexGuard<'static, ()> {
-    TEST_TRACING_LOCK
+    let guard = TEST_TRACING_LOCK
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    // 전역 NoSubscriber가 db::query 콜사이트를 never로 캐싱하지 않도록 테스트용 전역 구독자를 선초기화합니다.
+    init_tracing();
+    guard
 }
 
 #[cfg(test)]

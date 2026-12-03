@@ -1033,6 +1033,7 @@ mod tests {
         let pool = open_in_memory_pool("job-log-init").expect("인메모리 풀 생성 실패");
 
         tracing::subscriber::with_default(subscriber, || {
+            tracing::callsite::rebuild_interest_cache();
             let job = sample_job("SARAMIN", "log-ext-1", None, "로그 검증 Rust 공고", 0.88, 90);
             let job_id = JobRepository::upsert_job_posting(&pool, &job, "trace-job-sql-01")
                 .expect("명시적 trace_id Upsert 실패");

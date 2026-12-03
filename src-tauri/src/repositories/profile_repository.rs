@@ -664,6 +664,7 @@ mod tests {
         let pool = open_in_memory_pool("profile-log-init").expect("인메모리 풀 생성 실패");
 
         tracing::subscriber::with_default(subscriber, || {
+            tracing::callsite::rebuild_interest_cache();
             let created_id = ProfileRepository::create_profile(
                 &pool,
                 &sample_profile("로그 검증 프로필", true),
