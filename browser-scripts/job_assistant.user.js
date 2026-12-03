@@ -1152,7 +1152,11 @@
                     } else if (targetTitle) {
                         // #btnResumeChange 클릭 후 열리는 div.c-up-layer-in 이력서 변경 모달 우선 탐색
                         const upLayer = document.querySelector('div.c-up-layer-in');
-                        if (upLayer && isElementVisible(upLayer)) {
+                        if (upLayer) {
+                            if (!isElementVisible(upLayer)) {
+                                // 모달이 DOM에 막 추가되어 애니메이션 중이면 재클릭하지 않고 다음 변이를 기다린다.
+                                return;
+                            }
                             const normalizedTarget = normalizeText(targetTitle);
                             const compactTarget = normalizeCompactText(targetTitle);
                             const boxes = upLayer.querySelectorAll('.rquickbanner-form-box');
@@ -1209,7 +1213,7 @@
                                     if (!resumeSelected && currentSession) {
                                         dispatchPlatformHandler(currentSession);
                                     }
-                                }, 500);
+                                }, 900);
                             }
                         }
                     }
