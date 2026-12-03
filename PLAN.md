@@ -21,7 +21,7 @@
 
 ### Phase 3: 필터링 & 랭킹 엔진
 - [x] **Task 05**: Rust 1차 하드 룰 컷 & RRF 앙상블 랭킹 서비스
-- [ ] **Task 06**: Gemini API 연동 LLM 다중 검색어 증강 모듈
+- [x] **Task 06**: Gemini API 연동 LLM 다중 검색어 증강 모듈
 
 ### Phase 4: 연동 & 프론트엔드 데이터 바인딩
 - [ ] **Task 07**: Axum 로컬 세션 서버 & Tampermonkey 브라우저 연동 스크립트

@@ -74,14 +74,28 @@ fn main() {
             })?;
             app.manage(crawl_service);
 
+            // Gemini REST API 연동 LLM 다중 검색어 증강 서비스를 초기화해 Tauri 상태에 등록합니다.
+            let llm_service = services::LlmService::new().map_err(|err| {
+                tracing::error!(
+                    trace_id = %setup_trace_id,
+                    error = %err,
+                    "LLM 다중 검색어 증강 서비스 초기화에 실패했습니다."
+                );
+                Box::<dyn std::error::Error>::from(err)
+            })?;
+            app.manage(llm_service);
+
             tracing::info!(
                 trace_id = %setup_trace_id,
                 db_path = %db_path.display(),
-                "SQLite 데이터베이스 연결 풀 및 CrawlService 상태 등록을 완료했습니다."
+                "SQLite 데이터베이스 연결 풀, CrawlService 및 LlmService 상태 등록을 완료했습니다."
             );
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![controllers::health_check])
+        .invoke_handler(tauri::generate_handler![
+            controllers::health_check,
+            controllers::profile_controller::generate_search_keywords
+        ])
         .run(tauri::generate_context!())
         .expect("JobPilot Tauri 애플리케이션 실행 중 오류가 발생했습니다");
 }

@@ -5,6 +5,8 @@
 pub mod crawl_service;
 /// 1차 하드 룰(블랙리스트 키워드, 경력 초과·시니어 정규식, 빈 항목 방어) 필터링 서비스 모듈.
 pub mod filter_service;
+/// Google Gemini REST API 연동 LLM 다중 검색어 증강 서비스 모듈.
+pub mod llm_service;
 /// 다중 검색어 RRF(k=60) 앙상블 랭킹 및 매칭 점수(0~100) 산출 서비스 모듈.
 pub mod ranking_service;
 
@@ -12,5 +14,7 @@ pub mod ranking_service;
 pub use crawl_service::CrawlService;
 #[allow(unused_imports)] // 서비스·컨트롤러 계층 외부 재사용 경로 허용
 pub use filter_service::FilterService;
+#[allow(unused_imports)] // Task 06 M3 프로필 컨트롤러 및 상태 등록 전 바이너리 크레이트 미참조 경로 허용
+pub use llm_service::{LlmConfig, LlmService};
 #[allow(unused_imports)] // 서비스·컨트롤러 계층 외부 재사용 경로 허용
 pub use ranking_service::RankingService;

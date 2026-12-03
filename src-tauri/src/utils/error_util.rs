@@ -25,6 +25,8 @@ pub enum AppDomain {
     Filter,
     /// RRF 앙상블 랭킹 및 매칭 점수 산출 도메인 (`RANK`).
     Rank,
+    /// Gemini API 연동 LLM 검색어 증강 도메인 (`LLM`).
+    Llm,
 }
 
 #[allow(dead_code)] // Task 02~08 에러 코드 빌더 및 직렬화 경로에서 사용 예정
@@ -45,6 +47,7 @@ impl AppDomain {
             Self::Auth => "AUTH",
             Self::Filter => "FILTER",
             Self::Rank => "RANK",
+            Self::Llm => "LLM",
         }
     }
 }
@@ -692,5 +695,54 @@ mod tests {
             serde_json::from_str::<AppDomain>("\"RANK\"").ok(),
             Some(AppDomain::Rank)
         );
+    }
+
+    /// Task 06에서 추가된 `Llm` 도메인 및 표준 에러/경고 코드 생성과 JSON 직렬화·역직렬화를 검증합니다.
+    ///
+    /// - 목적: `LLM_WARN_API_KEY_MISSING`, `LLM_WARN_UNAUTHORIZED`, `LLM_WARN_RATE_LIMIT`, `LLM_ERROR_NETWORK`, `LLM_WARN_PARSE_FAILED` 코드 생성 및 `"LLM"` JSON 왕복을 확인합니다.
+    /// - 입력/인자: 없음
+    /// - 반환값: 없음 (`()` 반환)
+    /// - 에러: 검증 단언 실패 시 패닉
+    #[test]
+    fn test_task06_llm_domain_error_codes_and_serde_roundtrip() {
+        assert_eq!(
+            build_error_code(AppDomain::Llm, UxTag::Warn, "API_KEY_MISSING"),
+            "LLM_WARN_API_KEY_MISSING"
+        );
+        assert_eq!(
+            build_error_code(AppDomain::Llm, UxTag::Warn, "UNAUTHORIZED"),
+            "LLM_WARN_UNAUTHORIZED"
+        );
+        assert_eq!(
+            build_error_code(AppDomain::Llm, UxTag::Warn, "RATE_LIMIT"),
+            "LLM_WARN_RATE_LIMIT"
+        );
+        assert_eq!(
+            build_error_code(AppDomain::Llm, UxTag::Error, "NETWORK"),
+            "LLM_ERROR_NETWORK"
+        );
+        assert_eq!(
+            build_error_code(AppDomain::Llm, UxTag::Warn, "PARSE_FAILED"),
+            "LLM_WARN_PARSE_FAILED"
+        );
+
+        let resp = AppErrorResponse::new(
+            AppDomain::Llm,
+            UxTag::Warn,
+            "RATE_LIMIT",
+            "Gemini API 요청 한도를 초과했습니다.",
+            "trace-llm-01",
+        );
+        assert_eq!(resp.code, "LLM_WARN_RATE_LIMIT");
+        assert_eq!(resp.trace_id, "trace-llm-01");
+
+        let serialized = serde_json::to_string(&AppDomain::Llm)
+            .expect("AppDomain::Llm 직렬화에 성공해야 합니다");
+        assert_eq!(serialized, "\"LLM\"");
+        assert_eq!(
+            serde_json::from_str::<AppDomain>(&serialized).ok(),
+            Some(AppDomain::Llm)
+        );
+        assert!(serde_json::from_str::<AppDomain>("\"GEMINI\"").is_err());
     }
 }
