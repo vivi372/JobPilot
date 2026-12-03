@@ -149,25 +149,73 @@ pub fn extract_section_summaries(
             continue;
         }
         let compact = cleaned.replace(' ', "");
+        let is_short_header = compact.chars().count() <= 30;
 
-        if compact.contains("주요업무") || compact.contains("담당업무") {
+        if is_short_header
+            && [
+                "주요업무",
+                "담당업무",
+                "업무내용",
+                "하는일",
+                "직무소개",
+                "모집부문",
+                "이런일을",
+                "합류하시면",
+            ]
+            .iter()
+            .any(|kw| compact.contains(kw))
+        {
             current = Some(SectionKind::MainTasks);
             continue;
         }
-        if compact.contains("자격요건") || compact.contains("지원자격") {
+        if is_short_header
+            && [
+                "자격요건",
+                "지원자격",
+                "필수요건",
+                "필수조건",
+                "자격조건",
+                "지원조건",
+                "이런분을",
+                "필수역량",
+            ]
+            .iter()
+            .any(|kw| compact.contains(kw))
+        {
             current = Some(SectionKind::Qualifications);
             continue;
         }
-        if compact.contains("우대사항") || compact.contains("우대조건") {
+        if is_short_header
+            && [
+                "우대사항",
+                "우대조건",
+                "우대요건",
+                "우대경험",
+                "가산점",
+                "우대역량",
+                "이런분이면",
+            ]
+            .iter()
+            .any(|kw| compact.contains(kw))
+        {
             current = Some(SectionKind::PreferredSkills);
             continue;
         }
-        // 다른 대섹션 헤더를 만나면 현재 섹션 수집을 중단합니다.
-        if compact.starts_with('[')
-            && (compact.contains("복리후생")
-                || compact.contains("근무조건")
-                || compact.contains("전형절차")
-                || compact.contains("제출서류"))
+        // 다른 대섹션 헤더(복지/근무환경/전형절차 등)를 만나면 현재 섹션 수집을 중단합니다.
+        if is_short_header
+            && [
+                "복리후생",
+                "혜택및복지",
+                "근무환경",
+                "근무조건",
+                "전형절차",
+                "채용절차",
+                "제출서류",
+                "지원방법",
+                "유의사항",
+            ]
+            .iter()
+            .any(|kw| compact.contains(kw))
         {
             current = None;
             continue;
@@ -255,6 +303,34 @@ mod tests {
         assert_eq!(
             preferred_skills.as_deref(),
             Some("Docker 및 Kubernetes 경험")
+        );
+    }
+
+    /// 자유 형식 한글 섹션 헤더(대괄호 없음, 별칭 표현)와 복지/전형 종료 헤더 처리를 검증합니다.
+    #[test]
+    fn extract_section_summaries_handles_free_form_korean_headers() {
+        let body = "\
+합류하시면 이런 일을 해요
+- 채용 공고 파서 고도화
+
+이런 분을 찾아요
+- Rust 및 비동기 네트워크 이해
+
+이런 분이면 더 좋아요
+- SQLite FTS/인덱스 튜닝 경험
+
+혜택 및 복지
+- 자율 출퇴근 및 식대 지원
+";
+        let (main_tasks, qualifications, preferred_skills) = extract_section_summaries(body);
+        assert_eq!(main_tasks.as_deref(), Some("채용 공고 파서 고도화"));
+        assert_eq!(
+            qualifications.as_deref(),
+            Some("Rust 및 비동기 네트워크 이해")
+        );
+        assert_eq!(
+            preferred_skills.as_deref(),
+            Some("SQLite FTS/인덱스 튜닝 경험")
         );
     }
 }
