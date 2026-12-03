@@ -16,7 +16,7 @@ use crate::utils::trace_util;
 /// Gemini API 기본 엔드포인트 베이스 URL.
 const DEFAULT_GEMINI_BASE_URL: &str = "https://generativelanguage.googleapis.com";
 /// 기본으로 사용하는 Google Gemini 모델 식별자.
-const DEFAULT_GEMINI_MODEL: &str = "gemini-2.5-flash";
+const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
 /// Gemini API HTTP 요청 기본 타임아웃(15초).
 const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 /// 증강 키워드 최소 보장 개수.
@@ -32,7 +32,7 @@ const MAX_KEYWORDS_COUNT: usize = 5;
 pub struct LlmConfig {
     /// Gemini REST API 기본 베이스 URL (예: `"https://generativelanguage.googleapis.com"`).
     pub base_url: String,
-    /// 호출할 Gemini 모델 이름 (예: `"gemini-2.5-flash"`).
+    /// 호출할 Gemini 모델 이름 (예: `"gemini-3.5-flash-lite"`).
     pub model: String,
     /// HTTP 요청 전체 타임아웃 시간.
     pub request_timeout: Duration,
@@ -41,7 +41,7 @@ pub struct LlmConfig {
 impl Default for LlmConfig {
     /// 운영 환경 표준 Gemini API 설정 기본값을 생성합니다.
     ///
-    /// - 목적: 별도 설정 없이도 `gemini-2.5-flash` 모델과 15초 타임아웃으로 즉시 초기화할 수 있도록 합니다.
+    /// - 목적: 별도 설정 없이도 `gemini-3.5-flash-lite` 모델과 15초 타임아웃으로 즉시 초기화할 수 있도록 합니다.
     /// - 입력/인자: 없음
     /// - 반환값: 기본값이 채워진 `LlmConfig`
     /// - 에러: 없음
@@ -767,7 +767,7 @@ mod tests {
         let state = Arc::new(MockState::default());
         let app = Router::new()
             .route(
-                "/v1beta/models/gemini-2.5-flash:generateContent",
+                "/v1beta/models/gemini-3.5-flash-lite:generateContent",
                 post(
                     |State(st): State<Arc<MockState>>,
                      headers: HeaderMap,
@@ -870,7 +870,7 @@ mod tests {
         let idx_counter = Arc::new(AtomicUsize::new(0));
         let app = Router::new()
             .route(
-                "/v1beta/models/gemini-2.5-flash:generateContent",
+                "/v1beta/models/gemini-3.5-flash-lite:generateContent",
                 post({
                     let variants_vec: Vec<String> =
                         variants.iter().map(|s| (*s).to_string()).collect();
@@ -927,7 +927,7 @@ mod tests {
 
         let app = Router::new()
             .route(
-                "/v1beta/models/gemini-2.5-flash:generateContent",
+                "/v1beta/models/gemini-3.5-flash-lite:generateContent",
                 post(move |State(counter): State<Arc<AtomicUsize>>| {
                     let idx = counter.fetch_add(1, Ordering::SeqCst);
                     let text = payloads[idx].clone();
@@ -990,7 +990,7 @@ mod tests {
 
         let app = Router::new()
             .route(
-                "/v1beta/models/gemini-2.5-flash:generateContent",
+                "/v1beta/models/gemini-3.5-flash-lite:generateContent",
                 post(move |State(counter): State<Arc<AtomicUsize>>| {
                     let idx = counter.fetch_add(1, Ordering::SeqCst);
                     let body_text = responses[idx].clone();
@@ -1115,7 +1115,7 @@ mod tests {
             rt.block_on(async {
                 let app = Router::new()
                     .route(
-                        "/v1beta/models/gemini-2.5-flash:generateContent",
+                        "/v1beta/models/gemini-3.5-flash-lite:generateContent",
                         post(|State(hits): State<Arc<AtomicUsize>>| async move {
                             hits.fetch_add(1, Ordering::SeqCst);
                             (StatusCode::OK, Json(mock_gemini_success_body(r#"["UNUSED"]"#)))
@@ -1228,7 +1228,7 @@ mod tests {
 
                 let app = Router::new()
                     .route(
-                        "/v1beta/models/gemini-2.5-flash:generateContent",
+                        "/v1beta/models/gemini-3.5-flash-lite:generateContent",
                         post(|State(st): State<Arc<Mutex<&'static str>>>| async move {
                             let current = *st.lock().expect("모드 잠금 실패");
                             match current {
@@ -1387,7 +1387,7 @@ mod tests {
     #[tokio::test]
     async fn test_mandatory_deliverables_gemini_request_and_output_json_dumps() {
         let app = Router::new().route(
-            "/v1beta/models/gemini-2.5-flash:generateContent",
+            "/v1beta/models/gemini-3.5-flash-lite:generateContent",
             post(|| async move {
                 (
                     StatusCode::OK,

@@ -197,7 +197,7 @@ mod tests {
                 rt.block_on(async {
                     let app = Router::new()
                         .route(
-                            "/v1beta/models/gemini-2.5-flash:generateContent",
+                            "/v1beta/models/gemini-3.5-flash-lite:generateContent",
                             post(|State(hits): State<Arc<AtomicUsize>>| async move {
                                 hits.fetch_add(1, Ordering::SeqCst);
                                 (
