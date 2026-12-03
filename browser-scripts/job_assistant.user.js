@@ -515,7 +515,7 @@
         if (
             typeof element.matches === 'function' &&
             element.matches(
-                'button.sri_btn_lg, #btnLayerApply, [data-sentry-component="ApplyButton"], .btn-change, .dev-btn-change, .dev-btn-submit-change, .devBtnResumeEnd, .btn_apply_form_close, #btnResumeChange'
+                'button.sri_btn_lg, #btnLayerApply, [data-sentry-component="ApplyButton"], .btn-change, .dev-btn-change, .dev-btn-submit-change, .devBtnResumeEnd, .btn_apply_form_close, #btnResumeChange, [data-click-code-name="이력서선택완료_btn"]'
             )
         ) {
             return false;
@@ -535,7 +535,8 @@
         if (
             inlineOnclick.includes('quickApplyForm') ||
             inlineOnclick.includes('goAIR') ||
-            inlineOnclick.includes('openResumeList')
+            inlineOnclick.includes('openResumeList') ||
+            inlineOnclick.includes('confirmResumeSelect')
         ) {
             return false;
         }
@@ -1149,43 +1150,53 @@
                         resumeSelected = true;
                         showToast(session.target_resume_title);
                     } else if (targetTitle) {
-                        // #btnResumeChange 클릭 후 열리는 별도 이력서 선택 레이어/목록에서 목표 이력서 탐색
-                        let foundPopupResume = false;
-                        let resumePopupAlreadyOpen = false;
-                        const popupRoots = document.querySelectorAll(
-                            'div[id*="resume"], div[class*="resume"], div[role="dialog"], div[id*="layer"], div[class*="layer"], div[class*="modal"], div[class*="pop"], div[id*="pop"], .rquickbanner-container'
-                        );
-                        for (let p = 0; p < popupRoots.length; p += 1) {
-                            const rootEl = popupRoots[p];
-                            if (
-                                rootEl.id === 'applyLayerIncFormView' ||
-                                rootEl.id === 'layerJobForm' ||
-                                (typeof rootEl.closest === 'function' && rootEl.closest('#layerJobForm')) ||
-                                !isElementVisible(rootEl)
-                            ) {
-                                continue;
-                            }
-                            if (rootEl.querySelector('input[type="radio"]')) {
-                                resumePopupAlreadyOpen = true;
-                            }
-                            if (selectResumeInContainer(rootEl, session.target_resume_title)) {
-                                foundPopupResume = true;
-                                const okBtns = rootEl.querySelectorAll('button, a');
-                                for (let b = 0; b < okBtns.length; b += 1) {
-                                    const okBtn = okBtns[b];
-                                    const okLabel = normalizeCompactText(okBtn.textContent || '');
-                                    if ((okLabel === '선택완료' || okLabel === '확인') && isElementVisible(okBtn)) {
-                                        okBtn.click();
-                                        break;
-                                    }
+                        // #btnResumeChange 클릭 후 열리는 div.c-up-layer-in 이력서 변경 모달 우선 탐색
+                        const upLayer = document.querySelector('div.c-up-layer-in');
+                        if (upLayer && isElementVisible(upLayer)) {
+                            const normalizedTarget = normalizeText(targetTitle);
+                            const compactTarget = normalizeCompactText(targetTitle);
+                            const boxes = upLayer.querySelectorAll('.rquickbanner-form-box');
+                            let matchedBox = false;
+
+                            for (let b = 0; b < boxes.length; b += 1) {
+                                const box = boxes[b];
+                                const titleEl = box.querySelector('.rc-txt-ellipsis');
+                                const candidate = titleEl ? titleEl.textContent || '' : '';
+                                if (!matchResumeText(candidate, normalizedTarget, compactTarget)) {
+                                    continue;
                                 }
+
+                                const radio = box.querySelector('input[type="radio"]');
+                                const labelEl = box.querySelector('label[for], label.rc-radio');
+                                if (labelEl) {
+                                    labelEl.click();
+                                }
+                                if (radio) {
+                                    radio.checked = true;
+                                    radio.dispatchEvent(new Event('input', { bubbles: true }));
+                                    radio.dispatchEvent(new Event('change', { bubbles: true }));
+                                }
+
+                                const confirmBtn = upLayer.querySelector(
+                                    'button[data-click-code-name="이력서선택완료_btn"], .rquickbanner-btm-fix-btn button'
+                                );
+                                if (confirmBtn && isElementVisible(confirmBtn)) {
+                                    confirmBtn.click();
+                                }
+
+                                matchedBox = true;
                                 resumeSelected = true;
                                 showToast(session.target_resume_title);
                                 break;
                             }
-                        }
 
-                        if (!foundPopupResume && !resumePopupAlreadyOpen && incruitChangeAttempts < 6) {
+                            if (!matchedBox) {
+                                console.info('[구직비서][INCRUIT] c-up-layer-in에서 일치하는 이력서 미발견:', {
+                                    boxCount: boxes.length,
+                                    targetTitle,
+                                });
+                            }
+                        } else if (incruitChangeAttempts < 6) {
                             const changeBtn = container.querySelector('#btnResumeChange');
                             if (changeBtn && isElementVisible(changeBtn)) {
                                 incruitChangeAttempts += 1;
@@ -1198,7 +1209,7 @@
                                     if (!resumeSelected && currentSession) {
                                         dispatchPlatformHandler(currentSession);
                                     }
-                                }, 400);
+                                }, 500);
                             }
                         }
                     }
