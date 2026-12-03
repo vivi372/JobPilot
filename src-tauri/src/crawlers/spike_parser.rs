@@ -63,11 +63,7 @@ fn compile_selector(css: &str, trace_id: &str) -> Result<Selector, AppError> {
 /// - 반환값: 유효한 비공백 입력이면 `Ok(())`
 /// - 에러: 빈 문자열 또는 공백만 존재 시 `CRAWL_WARN_PARSE_FAILED`
 #[allow(clippy::result_large_err)] // 공용 AppError 시그니처 유지를 위한 결과 에러 크기 예외 허용
-fn ensure_non_empty_html(
-    html: &str,
-    platform_label: &str,
-    trace_id: &str,
-) -> Result<(), AppError> {
+fn ensure_non_empty_html(html: &str, platform_label: &str, trace_id: &str) -> Result<(), AppError> {
     if html.trim().is_empty() {
         return Err(AppError::Structured(AppErrorResponse::new(
             AppDomain::Crawl,
@@ -129,9 +125,7 @@ pub fn parse_saramin_html(html: &str, trace_id: &str) -> Result<Vec<RawJobItem>,
             .unwrap_or_default();
 
         let title_link = item.select(&title_sel).next();
-        let title = title_link
-            .map(element_clean_text)
-            .unwrap_or_default();
+        let title = title_link.map(element_clean_text).unwrap_or_default();
         let raw_href = title_link
             .and_then(|a| a.value().attr("href"))
             .map(str::trim)
@@ -353,8 +347,14 @@ pub fn parse_incruit_html(html: &str, trace_id: &str) -> Result<Vec<RawJobItem>,
     )?;
     let corp_sel = compile_selector("div.cell_first a.cpname", &resolved_trace_id)?;
     let corp_fallback_sel = compile_selector("div.cell_first", &resolved_trace_id)?;
-    let loc_sel = compile_selector("div.cell_mid div.cl_md span:first-child", &resolved_trace_id)?;
-    let date_sel = compile_selector("div.cell_last div.cl_btm span:first-child", &resolved_trace_id)?;
+    let loc_sel = compile_selector(
+        "div.cell_mid div.cl_md span:first-child",
+        &resolved_trace_id,
+    )?;
+    let date_sel = compile_selector(
+        "div.cell_last div.cl_btm span:first-child",
+        &resolved_trace_id,
+    )?;
     let applicants_sel = compile_selector("div.cell_last div.cl_btm", &resolved_trace_id)?;
     let job_param_re = INCRUIT_JOB_PARAM_REGEX.get_or_init(|| {
         Regex::new(r"[?&]job=(\d+)").expect("인크루트 job 파라미터 정규식 컴파일에 실패했습니다")
@@ -389,7 +389,11 @@ pub fn parse_incruit_html(html: &str, trace_id: &str) -> Result<Vec<RawJobItem>,
             .map(element_clean_text)
             .unwrap_or_default();
 
-        if external_id.is_empty() || title.is_empty() || company_name.is_empty() || detail_url.is_empty() {
+        if external_id.is_empty()
+            || title.is_empty()
+            || company_name.is_empty()
+            || detail_url.is_empty()
+        {
             continue;
         }
 
@@ -479,7 +483,10 @@ mod tests {
             assert!(!item.title.is_empty(), "title 누락");
             assert_eq!(
                 item.detail_url,
-                format!("https://www.jobkorea.co.kr/Recruit/GI_Read/{}", item.external_id)
+                format!(
+                    "https://www.jobkorea.co.kr/Recruit/GI_Read/{}",
+                    item.external_id
+                )
             );
         }
     }

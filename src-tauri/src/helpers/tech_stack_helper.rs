@@ -1,0 +1,260 @@
+//! 공고 상세 본문에서 재택근무 형태, 기술 스택 키워드, 주요 업무/자격요건/우대사항 요약을 추출하는 도메인 헬퍼 모듈.
+
+use std::collections::HashSet;
+use std::sync::OnceLock;
+
+use regex::Regex;
+
+use crate::helpers::text_cleaner_helper::clean_text;
+
+/// 풀재택 판별 정규식 캐시 (`풀재택`, `전면 재택`, `100% 원격`, `원격근무`).
+static FULL_REMOTE_REGEX: OnceLock<Regex> = OnceLock::new();
+/// 하이브리드/유연근무 판별 정규식 캐시 (`하이브리드`, `주 1~4일 재택`, `유연근무`, `재택 병행`).
+static HYBRID_REMOTE_REGEX: OnceLock<Regex> = OnceLock::new();
+
+/// 매칭 대상 기술 스택 화이트리스트 (`(정규식 패턴, 표준 표기명)`).
+const TECH_STACK_SPECS: &[(&str, &str)] = &[
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(rust)(?:$|[^a-zA-Z0-9_가-힣])", "Rust"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(golang)(?:$|[^a-zA-Z0-9_가-힣])", "Golang"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(go)(?:$|[^a-zA-Z0-9_가-힣])", "Go"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(python)(?:$|[^a-zA-Z0-9_가-힣])", "Python"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(java)(?:$|[^a-zA-Z0-9_가-힣])", "Java"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(kotlin)(?:$|[^a-zA-Z0-9_가-힣])", "Kotlin"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(typescript)(?:$|[^a-zA-Z0-9_가-힣])", "TypeScript"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(javascript)(?:$|[^a-zA-Z0-9_가-힣])", "JavaScript"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(react)(?:$|[^a-zA-Z0-9_가-힣])", "React"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(vue(?:\.js)?)(?:$|[^a-zA-Z0-9_가-힣])", "Vue"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(node\.js)(?:$|[^a-zA-Z0-9_가-힣])", "Node.js"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(nestjs)(?:$|[^a-zA-Z0-9_가-힣])", "NestJS"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(spring(?:\s*boot)?)(?:$|[^a-zA-Z0-9_가-힣])", "Spring"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(fastapi)(?:$|[^a-zA-Z0-9_가-힣])", "FastAPI"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(docker)(?:$|[^a-zA-Z0-9_가-힣])", "Docker"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(kubernetes)(?:$|[^a-zA-Z0-9_가-힣])", "Kubernetes"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(aws)(?:$|[^a-zA-Z0-9_가-힣])", "AWS"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(gcp)(?:$|[^a-zA-Z0-9_가-힣])", "GCP"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(postgresql)(?:$|[^a-zA-Z0-9_가-힣])", "PostgreSQL"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(mysql)(?:$|[^a-zA-Z0-9_가-힣])", "MySQL"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(redis)(?:$|[^a-zA-Z0-9_가-힣])", "Redis"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(mongodb)(?:$|[^a-zA-Z0-9_가-힣])", "MongoDB"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(graphql)(?:$|[^a-zA-Z0-9_가-힣])", "GraphQL"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(grpc)(?:$|[^a-zA-Z0-9_가-힣])", "gRPC"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(kafka)(?:$|[^a-zA-Z0-9_가-힣])", "Kafka"),
+];
+
+/// 컴파일된 기술 스택 정규식 목록 캐시.
+static TECH_STACK_REGEXES: OnceLock<Vec<(Regex, &'static str)>> = OnceLock::new();
+
+/// 공고 본문 텍스트에서 재택근무 형태(`0`: 일반출근, `1`: 하이브리드, `2`: 풀재택)를 판별합니다.
+///
+/// - 목적: 풀재택 및 원격근무, 하이브리드/유연근무 키워드를 정규식으로 판별해 DB `is_remote` 컬럼 값으로 변환합니다.
+/// - 입력/인자: `text` - 공고 상세 본문 문자열
+/// - 반환값: `2`(풀재택), `1`(하이브리드/유연), `0`(일반출근)
+/// - 에러: 없음
+pub fn detect_remote_type(text: &str) -> i32 {
+    if text.trim().is_empty() {
+        return 0;
+    }
+
+    let full_re = FULL_REMOTE_REGEX.get_or_init(|| {
+        Regex::new(r"(풀\s*재택|전면\s*재택|100%\s*원격|원격\s*근무)")
+            .expect("풀재택 정규식 컴파일에 실패했습니다")
+    });
+    if full_re.is_match(text) {
+        return 2;
+    }
+
+    let hybrid_re = HYBRID_REMOTE_REGEX.get_or_init(|| {
+        Regex::new(r"(하이브리드|주\s*[1-4]\s*일\s*재택|유연\s*근무|재택\s*병행)")
+            .expect("하이브리드 정규식 컴파일에 실패했습니다")
+    });
+    if hybrid_re.is_match(text) {
+        return 1;
+    }
+
+    0
+}
+
+/// 공고 본문 텍스트에서 화이트리스트 기반 기술 스택 키워드를 중복 없이 추출합니다.
+///
+/// - 목적: `'Go'`가 한글 `'하고'`/`'보고'` 등에 오탐되지 않도록 영문·숫자·한글 경계를 엄격히 검사하여 표준 기술 스택 목록을 반환합니다.
+/// - 입력/인자: `text` - 공고 상세 본문 문자열
+/// - 반환값: 중복 제거된 표준 기술 스택 문자열 벡터 (`Vec<String>`)
+/// - 에러: 없음
+pub fn extract_tech_tags(text: &str) -> Vec<String> {
+    if text.trim().is_empty() {
+        return Vec::new();
+    }
+
+    let compiled = TECH_STACK_REGEXES.get_or_init(|| {
+        TECH_STACK_SPECS
+            .iter()
+            .map(|(pattern, label)| {
+                (
+                    Regex::new(pattern).expect("기술 스택 정규식 컴파일에 실패했습니다"),
+                    *label,
+                )
+            })
+            .collect()
+    });
+
+    let mut seen = HashSet::new();
+    let mut tags = Vec::new();
+    for (regex, canonical) in compiled {
+        if regex.is_match(text) && seen.insert(*canonical) {
+            tags.push((*canonical).to_string());
+        }
+    }
+
+    tags
+}
+
+/// 줄 앞의 불릿 기호(`•`, `-`, `*`)나 번호를 정제해 읽기 좋은 단일 항목 문자열로 반환합니다.
+///
+/// - 목적: 섹션 요약 생성 시 불릿 기호와 불필요한 공백을 일관되게 정리합니다.
+/// - 입력/인자: `line` - 섹션 본문의 단일 줄 문자열
+/// - 반환값: 정제된 불릿 라인 문자열 (빈 줄이면 빈 문자열)
+/// - 에러: 없음
+fn normalize_bullet_line(line: &str) -> String {
+    let trimmed = clean_text(line);
+    trimmed
+        .trim_start_matches(['•', '-', '*', '·', '▪', '▸'])
+        .trim()
+        .to_string()
+}
+
+/// 공고 본문 텍스트에서 주요 업무, 자격 요건, 우대 사항 섹션별 최대 4줄 요약을 추출합니다.
+///
+/// - 목적: 상세 페이지 본문에서 핵심 3개 섹션(`main_tasks`, `qualifications`, `preferred_skills`)의 불릿 포인트를 구조화해 추출합니다.
+/// - 입력/인자: `text` - 줄바꿈이 유지된 공고 본문 문자열
+/// - 반환값: `(main_tasks, qualifications, preferred_skills)` 튜플
+/// - 에러: 없음
+pub fn extract_section_summaries(
+    text: &str,
+) -> (Option<String>, Option<String>, Option<String>) {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum SectionKind {
+        MainTasks,
+        Qualifications,
+        PreferredSkills,
+    }
+
+    let mut current: Option<SectionKind> = None;
+    let mut main_lines: Vec<String> = Vec::new();
+    let mut qual_lines: Vec<String> = Vec::new();
+    let mut pref_lines: Vec<String> = Vec::new();
+
+    for raw_line in text.lines() {
+        let cleaned = clean_text(raw_line);
+        if cleaned.is_empty() {
+            continue;
+        }
+        let compact = cleaned.replace(' ', "");
+
+        if compact.contains("주요업무") || compact.contains("담당업무") {
+            current = Some(SectionKind::MainTasks);
+            continue;
+        }
+        if compact.contains("자격요건") || compact.contains("지원자격") {
+            current = Some(SectionKind::Qualifications);
+            continue;
+        }
+        if compact.contains("우대사항") || compact.contains("우대조건") {
+            current = Some(SectionKind::PreferredSkills);
+            continue;
+        }
+        // 다른 대섹션 헤더를 만나면 현재 섹션 수집을 중단합니다.
+        if compact.starts_with('[')
+            && (compact.contains("복리후생")
+                || compact.contains("근무조건")
+                || compact.contains("전형절차")
+                || compact.contains("제출서류"))
+        {
+            current = None;
+            continue;
+        }
+
+        let bullet = normalize_bullet_line(&cleaned);
+        if bullet.is_empty() {
+            continue;
+        }
+
+        match current {
+            Some(SectionKind::MainTasks) if main_lines.len() < 4 => main_lines.push(bullet),
+            Some(SectionKind::Qualifications) if qual_lines.len() < 4 => qual_lines.push(bullet),
+            Some(SectionKind::PreferredSkills) if pref_lines.len() < 4 => pref_lines.push(bullet),
+            _ => {}
+        }
+    }
+
+    let to_opt = |lines: Vec<String>| {
+        if lines.is_empty() {
+            None
+        } else {
+            Some(lines.join("\n"))
+        }
+    };
+
+    (to_opt(main_lines), to_opt(qual_lines), to_opt(pref_lines))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 기술 스택 화이트리스트 매칭 시 한글 오탐('하고')이 차단되고 대소문자 무관 중복 제거가 동작하는지 검증합니다.
+    #[test]
+    fn extract_tech_tags_avoids_korean_false_positives_and_deduplicates() {
+        let text = "백엔드 시스템을 설계하고 운영합니다. python, Python, TypeScript, Node.js, PostgreSQL, Docker 경험을 우대합니다.";
+        let tags = extract_tech_tags(text);
+
+        assert!(!tags.contains(&"Go".to_string()), "'하고'가 Go로 오탐되면 안 됩니다");
+        assert_eq!(
+            tags,
+            vec!["Python", "TypeScript", "Node.js", "Docker", "PostgreSQL"]
+        );
+
+        let with_go = extract_tech_tags("Go / Rust 기반 마이크로서비스 개발");
+        assert_eq!(with_go, vec!["Rust", "Go"]);
+    }
+
+    /// 재택근무 판별 규칙(풀재택=2, 하이브리드=1, 일반출근=0)을 검증합니다.
+    #[test]
+    fn detect_remote_type_classifies_full_hybrid_and_onsite() {
+        assert_eq!(detect_remote_type("100% 원격근무 및 풀재택 가능"), 2);
+        assert_eq!(detect_remote_type("주 2일 재택근무 하이브리드 운영"), 1);
+        assert_eq!(detect_remote_type("서울 강남구 본사 출근"), 0);
+        assert_eq!(detect_remote_type(""), 0);
+    }
+
+    /// 주요 업무, 자격 요건, 우대 사항 섹션별 최대 4줄 불릿 요약을 검증합니다.
+    #[test]
+    fn extract_section_summaries_collects_up_to_four_bullets_per_section() {
+        let body = "\
+[담당업무]
+- Rust 백엔드 API 개발
+- SQLite 성능 최적화
+• 크롤링 파이프라인 구축
+* 장애 대응 및 모니터링
+- 5번째 줄은 제외되어야 함
+
+[자격요건]
+1. 관련 경력 1년 이상 또는 신입
+
+[우대사항]
+- Docker 및 Kubernetes 경험
+";
+        let (main_tasks, qualifications, preferred_skills) = extract_section_summaries(body);
+        assert_eq!(
+            main_tasks.as_deref(),
+            Some("Rust 백엔드 API 개발\nSQLite 성능 최적화\n크롤링 파이프라인 구축\n장애 대응 및 모니터링")
+        );
+        assert_eq!(
+            qualifications.as_deref(),
+            Some("1. 관련 경력 1년 이상 또는 신입")
+        );
+        assert_eq!(
+            preferred_skills.as_deref(),
+            Some("Docker 및 Kubernetes 경험")
+        );
+    }
+}
