@@ -5,6 +5,8 @@
 pub mod job;
 /// 지원 직무 프로필 모델 모듈.
 pub mod profile;
+/// 다중 쿼리 RRF 랭킹 및 오케스트레이션 요약 DTO 모듈.
+pub mod ranking_models;
 /// 앱 전역 설정 단일 행 모델 모듈.
 pub mod settings;
 
@@ -12,5 +14,7 @@ pub mod settings;
 pub use job::{JobPosting, JobStatus};
 #[allow(unused_imports)] // Task 03~08 프로필·서비스·컨트롤러 계층에서 사용 예정
 pub use profile::JobProfile;
+#[allow(unused_imports)] // Task 05~08 랭킹 서비스·크롤링 오케스트레이터·IPC 계층에서 사용 예정
+pub use ranking_models::{CrawlAndRankSummary, QueryCrawlResult, RankedJobCandidate};
 #[allow(unused_imports)] // Task 05~08 설정·필터·컨트롤러 계층에서 사용 예정
 pub use settings::AppSettings;

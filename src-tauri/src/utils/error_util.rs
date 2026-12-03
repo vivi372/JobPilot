@@ -21,6 +21,10 @@ pub enum AppDomain {
     Job,
     /// 인증/세션 및 쿠키 관리 도메인 (`AUTH`).
     Auth,
+    /// 1차 하드 룰 필터링 도메인 (`FILTER`).
+    Filter,
+    /// RRF 앙상블 랭킹 및 매칭 점수 산출 도메인 (`RANK`).
+    Rank,
 }
 
 #[allow(dead_code)] // Task 02~08 에러 코드 빌더 및 직렬화 경로에서 사용 예정
@@ -39,6 +43,8 @@ impl AppDomain {
             Self::Profile => "PROFILE",
             Self::Job => "JOB",
             Self::Auth => "AUTH",
+            Self::Filter => "FILTER",
+            Self::Rank => "RANK",
         }
     }
 }
@@ -641,5 +647,50 @@ mod tests {
             assert_eq!(json["message"], resp.message);
             assert_eq!(json["trace_id"], resp.trace_id);
         }
+    }
+
+    /// Task 05에서 추가된 `Filter`·`Rank` 도메인 및 표준 에러/경고 코드 생성과 JSON 역직렬화를 검증합니다.
+    ///
+    /// - 목적: `FILTER_WARN_ALL_DROPPED`, `RANK_WARN_EMPTY_INPUT`, `RANK_ERROR_CALCULATION`, `PROFILE_FIELD_NOT_FOUND` 코드가 규격대로 조립됨을 확인합니다.
+    /// - 입력/인자: 없음
+    /// - 반환값: 없음 (`()` 반환)
+    /// - 에러: 검증 단언 실패 시 패닉
+    #[test]
+    fn test_task05_filter_and_rank_domain_error_codes() {
+        assert_eq!(
+            build_error_code(AppDomain::Filter, UxTag::Warn, "ALL_DROPPED"),
+            "FILTER_WARN_ALL_DROPPED"
+        );
+        assert_eq!(
+            build_error_code(AppDomain::Rank, UxTag::Warn, "EMPTY_INPUT"),
+            "RANK_WARN_EMPTY_INPUT"
+        );
+        assert_eq!(
+            build_error_code(AppDomain::Rank, UxTag::Error, "CALCULATION"),
+            "RANK_ERROR_CALCULATION"
+        );
+        assert_eq!(
+            build_error_code(AppDomain::Profile, UxTag::Field, "NOT_FOUND"),
+            "PROFILE_FIELD_NOT_FOUND"
+        );
+
+        let calc_resp = AppErrorResponse::new(
+            AppDomain::Rank,
+            UxTag::Error,
+            "CALCULATION",
+            "RRF 점수 계산 중 비정상 수치가 감지되었습니다.",
+            "trace-rank-01",
+        );
+        assert_eq!(calc_resp.code, "RANK_ERROR_CALCULATION");
+        assert_eq!(calc_resp.trace_id, "trace-rank-01");
+
+        assert_eq!(
+            serde_json::from_str::<AppDomain>("\"FILTER\"").ok(),
+            Some(AppDomain::Filter)
+        );
+        assert_eq!(
+            serde_json::from_str::<AppDomain>("\"RANK\"").ok(),
+            Some(AppDomain::Rank)
+        );
     }
 }

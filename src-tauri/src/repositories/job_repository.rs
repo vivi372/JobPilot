@@ -147,6 +147,20 @@ fn resolve_order_by_clause(order_by: Option<&str>, trace_id: &str) -> Result<&'s
     }
 }
 
+/// 일괄 공고 Upsert 실행 집계 결과.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(dead_code)] // Task 05(CrawlService 일괄 저장) 및 통합 테스트에서 사용 예정
+pub struct BatchUpsertOutcome {
+    /// 신규 삽입된 행 수.
+    pub inserted_count: usize,
+    /// 기존 행 중 `status != 'APPLIED'`여서 갱신된 행 수.
+    pub updated_count: usize,
+    /// 기존 행이 `status == 'APPLIED'`여서 덮어쓰기가 차단·보존된 행 수.
+    pub preserved_applied_count: usize,
+    /// 처리된 각 공고의 실제 SQLite `id` 목록.
+    pub persisted_ids: Vec<i64>,
+}
+
 /// 수집된 채용 공고(`job_postings`) 영속화 전담 리포지토리.
 #[allow(dead_code)] // Task 05~08 공고 수집·랭킹·세션 연동 서비스 및 IPC 계층에서 사용 예정
 pub struct JobRepository;
@@ -173,7 +187,7 @@ impl JobRepository {
             serialize_string_vec(&job.tech_tags, "tech_tags", &resolved_trace_id)?;
         let status_str = job.status.as_str();
 
-        let upsert_sql = "INSERT INTO job_postings (platform, external_id, profile_id, company_name, title, detail_url, deadline, applicants_count, is_remote, location, tech_tags, rrf_score, match_score, status, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, CURRENT_TIMESTAMP) ON CONFLICT(platform, external_id) DO UPDATE SET company_name = excluded.company_name, title = excluded.title, deadline = excluded.deadline, applicants_count = excluded.applicants_count, is_remote = excluded.is_remote, location = excluded.location, tech_tags = excluded.tech_tags, rrf_score = excluded.rrf_score, match_score = excluded.match_score, updated_at = CURRENT_TIMESTAMP WHERE job_postings.status != 'APPLIED'";
+        let upsert_sql = "INSERT INTO job_postings (platform, external_id, profile_id, company_name, title, detail_url, deadline, applicants_count, is_remote, location, tech_tags, rrf_score, match_score, status, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, CURRENT_TIMESTAMP) ON CONFLICT(platform, external_id) DO UPDATE SET company_name = excluded.company_name, title = excluded.title, detail_url = excluded.detail_url, deadline = excluded.deadline, applicants_count = excluded.applicants_count, is_remote = excluded.is_remote, location = excluded.location, tech_tags = excluded.tech_tags, rrf_score = excluded.rrf_score, match_score = excluded.match_score, updated_at = CURRENT_TIMESTAMP WHERE job_postings.status != 'APPLIED'";
 
         log_sql(
             &resolved_trace_id,
@@ -255,6 +269,187 @@ impl JobRepository {
             })?;
 
         Ok(persisted_id)
+    }
+
+    /// 다수의 채용 공고를 단일 SQLite 트랜잭션 내에서 일괄 Upsert하고 삽입·갱신·`APPLIED` 보존 건수를 정확히 집계합니다.
+    ///
+    /// - 목적: 각 공고의 기존 존재 여부와 `status`를 사전 확인한 뒤 `ON CONFLICT(platform, external_id)` Upsert를 수행해 `inserted_count`, `updated_count`, `preserved_applied_count`, `persisted_ids`를 원자적으로 산출합니다.
+    /// - 입력/인자: `conn` - 공유 DB 연결 풀, `jobs` - 저장 또는 갱신할 공고 슬라이스, `trace_id` - 분산 추적 식별자
+    /// - 반환값: 삽입·갱신·보존 집계와 실제 DB `id` 목록이 담긴 `BatchUpsertOutcome`
+    /// - 에러: 락 실패(`DB_ERROR_CONNECTION_FAILED`), JSON 직렬화 실패(`DB_ERROR_DESERIALIZE_FAILED`), 트랜잭션·SQL 실패(`DB_ERROR_QUERY_FAILED`, 발생 시 전체 롤백)
+    #[allow(clippy::result_large_err)] // 공용 AppError 시그니처 유지를 위한 결과 에러 크기 예외 허용
+    #[tracing::instrument(skip(conn, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+    pub fn upsert_job_postings_batch(
+        conn: &DbPool,
+        jobs: &[JobPosting],
+        trace_id: &str,
+    ) -> Result<BatchUpsertOutcome, AppError> {
+        let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
+        tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+        if jobs.is_empty() {
+            return Ok(BatchUpsertOutcome {
+                inserted_count: 0,
+                updated_count: 0,
+                preserved_applied_count: 0,
+                persisted_ids: Vec::new(),
+            });
+        }
+
+        let guard = lock_conn(conn, &resolved_trace_id)?;
+        // 부분 실패 시 기존 상태가 오염되지 않도록 단일 트랜잭션으로 묶어 실패 시 자동 롤백합니다.
+        let tx = guard.unchecked_transaction().map_err(|err| {
+            db_query_error(
+                format!("일괄 공고 Upsert 트랜잭션 시작에 실패했습니다: {err}"),
+                &resolved_trace_id,
+                err,
+            )
+        })?;
+
+        let precheck_sql =
+            "SELECT id, status FROM job_postings WHERE platform = ?1 AND external_id = ?2";
+        let upsert_sql = "INSERT INTO job_postings (platform, external_id, profile_id, company_name, title, detail_url, deadline, applicants_count, is_remote, location, tech_tags, rrf_score, match_score, status, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, CURRENT_TIMESTAMP) ON CONFLICT(platform, external_id) DO UPDATE SET company_name = excluded.company_name, title = excluded.title, detail_url = excluded.detail_url, deadline = excluded.deadline, applicants_count = excluded.applicants_count, is_remote = excluded.is_remote, location = excluded.location, tech_tags = excluded.tech_tags, rrf_score = excluded.rrf_score, match_score = excluded.match_score, updated_at = CURRENT_TIMESTAMP WHERE job_postings.status != 'APPLIED'";
+        let select_id_sql = "SELECT id FROM job_postings WHERE platform = ?1 AND external_id = ?2";
+
+        let mut inserted_count = 0usize;
+        let mut updated_count = 0usize;
+        let mut preserved_applied_count = 0usize;
+        let mut persisted_ids = Vec::with_capacity(jobs.len());
+
+        for job in jobs {
+            // 1단계: 삽입/갱신/APPLIED 보존 분기 집계를 위해 동일 (platform, external_id)의 기존 행 존재 여부를 사전 조회합니다.
+            log_sql(
+                &resolved_trace_id,
+                precheck_sql,
+                &[&job.platform, &job.external_id],
+            );
+            let existing: Option<(i64, String)> = tx
+                .query_row(
+                    precheck_sql,
+                    rusqlite::params![&job.platform, &job.external_id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .map_err(|err| {
+                    db_query_error(
+                        format!(
+                            "일괄 Upsert 사전 공고 조회(platform={}, external_id={})에 실패했습니다: {err}",
+                            job.platform, job.external_id
+                        ),
+                        &resolved_trace_id,
+                        err,
+                    )
+                })?;
+
+            // 2단계: 기술 스택 JSON 직렬화 후 ON CONFLICT Upsert 쿼리를 실행합니다(APPLIED 상태는 WHERE 절로 보호).
+            let tech_tags_json =
+                serialize_string_vec(&job.tech_tags, "tech_tags", &resolved_trace_id)?;
+            let status_str = job.status.as_str();
+
+            log_sql(
+                &resolved_trace_id,
+                upsert_sql,
+                &[
+                    &job.platform,
+                    &job.external_id,
+                    &job.profile_id,
+                    &job.company_name,
+                    &job.title,
+                    &job.detail_url,
+                    &job.deadline,
+                    &job.applicants_count,
+                    &job.is_remote,
+                    &job.location,
+                    &tech_tags_json,
+                    &job.rrf_score,
+                    &job.match_score,
+                    &status_str,
+                ],
+            );
+
+            let rows_affected = tx
+                .execute(
+                    upsert_sql,
+                    rusqlite::params![
+                        &job.platform,
+                        &job.external_id,
+                        job.profile_id,
+                        &job.company_name,
+                        &job.title,
+                        &job.detail_url,
+                        &job.deadline,
+                        job.applicants_count,
+                        job.is_remote,
+                        &job.location,
+                        &tech_tags_json,
+                        job.rrf_score,
+                        job.match_score,
+                        status_str,
+                    ],
+                )
+                .map_err(|err| {
+                    db_query_error(
+                        format!(
+                            "일괄 공고 Upsert(platform={}, external_id={})에 실패했습니다: {err}",
+                            job.platform, job.external_id
+                        ),
+                        &resolved_trace_id,
+                        err,
+                    )
+                })?;
+
+            // 3단계: 사전 조회 결과와 실제 영향받은 행 수(rows_affected)를 대조해 통계를 정확히 누적합니다.
+            match existing {
+                None => {
+                    inserted_count += 1;
+                    log_sql(
+                        &resolved_trace_id,
+                        select_id_sql,
+                        &[&job.platform, &job.external_id],
+                    );
+                    let inserted_id: i64 = tx
+                        .query_row(
+                            select_id_sql,
+                            rusqlite::params![&job.platform, &job.external_id],
+                            |row| row.get(0),
+                        )
+                        .map_err(|err| {
+                            db_query_error(
+                                format!(
+                                    "일괄 Upsert 이후 신규 공고 ID(platform={}, external_id={}) 조회에 실패했습니다: {err}",
+                                    job.platform, job.external_id
+                                ),
+                                &resolved_trace_id,
+                                err,
+                            )
+                        })?;
+                    persisted_ids.push(inserted_id);
+                }
+                Some((existing_id, _)) => {
+                    if rows_affected > 0 {
+                        updated_count += 1;
+                    } else {
+                        preserved_applied_count += 1;
+                    }
+                    persisted_ids.push(existing_id);
+                }
+            }
+        }
+
+        tx.commit().map_err(|err| {
+            db_query_error(
+                format!("일괄 공고 Upsert 트랜잭션 커밋에 실패했습니다: {err}"),
+                &resolved_trace_id,
+                err,
+            )
+        })?;
+
+        Ok(BatchUpsertOutcome {
+            inserted_count,
+            updated_count,
+            preserved_applied_count,
+            persisted_ids,
+        })
     }
 
     /// 다중 필터(`profile_id`, `platform`, `status`)와 화이트리스트 기반 정렬(`order_by`)로 공고 목록을 조회합니다.
@@ -1133,5 +1328,129 @@ mod tests {
         let parsed_uuid = uuid::Uuid::parse_str(auto_trace_id)
             .expect("return= 로그에 기록된 자동 trace_id는 유효한 UUID여야 합니다");
         assert_eq!(parsed_uuid.get_version(), Some(uuid::Version::Random));
+    }
+
+    /// `upsert_job_posting`의 비-`APPLIED` 공고 `detail_url` 갱신 및 `upsert_job_postings_batch`의 삽입·갱신·`APPLIED` 보존·트랜잭션 롤백을 검증합니다.
+    ///
+    /// - 목적: 단건/일괄 Upsert에서 `detail_url`이 정상 갱신되고, `BatchUpsertOutcome`의 `inserted_count`·`updated_count`·`preserved_applied_count`·`persisted_ids`가 정확히 집계되며, 오류 시 트랜잭션이 원자적으로 롤백됨을 확인합니다.
+    /// - 입력/인자: 없음
+    /// - 반환값: 없음 (`()` 반환)
+    /// - 에러: 단언 실패 시 패닉
+    #[test]
+    fn test_upsert_job_postings_batch_and_detail_url_refresh() {
+        let pool = open_in_memory_pool("job-batch-upsert-init").expect("인메모리 풀 생성 실패");
+        let profile_id = create_test_profile(&pool, "일괄 Upsert 프로필");
+
+        // 0. 빈 슬라이스 전달 시 DB 접근 없이 0건 결과 반환
+        let empty_outcome = JobRepository::upsert_job_postings_batch(&pool, &[], "trace-batch-empty")
+            .expect("빈 슬라이스 일괄 Upsert는 성공해야 합니다");
+        assert_eq!(
+            empty_outcome,
+            BatchUpsertOutcome {
+                inserted_count: 0,
+                updated_count: 0,
+                preserved_applied_count: 0,
+                persisted_ids: Vec::new(),
+            }
+        );
+
+        // 1. 단건 Upsert에서 비-APPLIED 공고의 detail_url 갱신 검증
+        let first = sample_job("SARAMIN", "batch-1", Some(profile_id), "기존 공고 1", 0.5, 70);
+        let id1 = JobRepository::upsert_job_posting(&pool, &first, "t-first").expect("공고 1 삽입");
+        let mut first_refreshed = first.clone();
+        first_refreshed.detail_url = "https://example.com/SARAMIN/batch-1?refreshed=1".to_string();
+        JobRepository::upsert_job_posting(&pool, &first_refreshed, "t-first-refresh")
+            .expect("비-APPLIED 공고 detail_url 갱신");
+        let after_refresh =
+            JobRepository::get_job_by_id_or_not_found(&pool, id1, "t-read-refresh")
+                .expect("갱신된 공고 조회");
+        assert_eq!(
+            after_refresh.detail_url,
+            "https://example.com/SARAMIN/batch-1?refreshed=1"
+        );
+
+        // 2. APPLIED 상태 공고와 NEW 상태 공고 선행 준비
+        let applied_seed = sample_job("JOBKOREA", "batch-2", Some(profile_id), "지원 완료 공고", 0.6, 80);
+        let id2 = JobRepository::upsert_job_posting(&pool, &applied_seed, "t-second")
+            .expect("공고 2 삽입");
+        JobRepository::update_job_status(
+            &pool,
+            id2,
+            JobStatus::APPLIED,
+            Some("2026-12-03 10:00:00"),
+            "t-second-applied",
+        )
+        .expect("공고 2 APPLIED 상태 전환");
+
+        // 3. 일괄 Upsert: id1(갱신 1) + id2(APPLIED 보존 1) + batch-3(신규 삽입 1)
+        let mut update_item = first_refreshed.clone();
+        update_item.title = "일괄 갱신된 공고 1".to_string();
+        update_item.detail_url = "https://example.com/SARAMIN/batch-1?v2=1".to_string();
+        update_item.match_score = 95;
+
+        let mut preserved_item = applied_seed.clone();
+        preserved_item.title = "덮어쓰면 안되는 제목".to_string();
+        preserved_item.detail_url = "https://example.com/should-not-change".to_string();
+        preserved_item.status = JobStatus::NEW;
+
+        let new_item = sample_job("INCRUIT", "batch-3", Some(profile_id), "신규 공고 3", 0.9, 98);
+
+        let batch_outcome = JobRepository::upsert_job_postings_batch(
+            &pool,
+            &[update_item, preserved_item, new_item],
+            "trace-batch-mix",
+        )
+        .expect("일괄 Upsert 실행은 성공해야 합니다");
+
+        assert_eq!(batch_outcome.inserted_count, 1);
+        assert_eq!(batch_outcome.updated_count, 1);
+        assert_eq!(batch_outcome.preserved_applied_count, 1);
+        assert_eq!(batch_outcome.persisted_ids.len(), 3);
+        assert_eq!(batch_outcome.persisted_ids[0], id1);
+        assert_eq!(batch_outcome.persisted_ids[1], id2);
+        let id3 = batch_outcome.persisted_ids[2];
+        assert!(id3 > id2);
+
+        let check_updated =
+            JobRepository::get_job_by_id_or_not_found(&pool, id1, "t-chk-1").expect("id1 조회");
+        assert_eq!(check_updated.title, "일괄 갱신된 공고 1");
+        assert_eq!(
+            check_updated.detail_url,
+            "https://example.com/SARAMIN/batch-1?v2=1"
+        );
+        assert_eq!(check_updated.match_score, 95);
+
+        let check_preserved =
+            JobRepository::get_job_by_id_or_not_found(&pool, id2, "t-chk-2").expect("id2 조회");
+        assert_eq!(check_preserved.status, JobStatus::APPLIED);
+        assert_eq!(check_preserved.title, "지원 완료 공고");
+        assert_eq!(
+            check_preserved.applied_at.as_deref(),
+            Some("2026-12-03 10:00:00")
+        );
+
+        // 4. 트랜잭션 원자성 검증: 두 번째 공고의 FK 제약 오류 시 첫 번째 신규 공고도 롤백되어야 합니다.
+        let rollback_ok = sample_job("SARAMIN", "rollback-1", Some(profile_id), "롤백 대상", 0.3, 50);
+        let rollback_bad = sample_job("SARAMIN", "rollback-2", Some(99999), "FK 실패 대상", 0.2, 40);
+        let rollback_err = JobRepository::upsert_job_postings_batch(
+            &pool,
+            &[rollback_ok, rollback_bad],
+            "trace-batch-rollback",
+        )
+        .expect_err("잘못된 FK가 포함된 배치는 실패하고 롤백되어야 합니다");
+        assert_eq!(rollback_err.to_response().code, "DB_ERROR_QUERY_FAILED");
+
+        let all_jobs =
+            JobRepository::get_job_postings(&pool, None, None, None, None, "t-after-rollback")
+                .expect("롤백 후 목록 조회");
+        assert_eq!(
+            all_jobs.len(),
+            3,
+            "롤백 이후에도 기존 3건만 유지되어야 합니다"
+        );
+        assert!(
+            !all_jobs.iter().any(|j| j.external_id == "rollback-1"),
+            "트랜잭션 롤백으로 첫 번째 배치 아이템도 저장되지 않아야 합니다"
+        );
     }
 }

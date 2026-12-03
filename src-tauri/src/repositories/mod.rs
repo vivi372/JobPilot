@@ -17,7 +17,7 @@ pub mod profile_repository;
 pub mod settings_repository;
 
 #[allow(unused_imports)] // Task 03~08 서비스·컨트롤러 계층에서 사용 예정
-pub use job_repository::JobRepository;
+pub use job_repository::{BatchUpsertOutcome, JobRepository};
 #[allow(unused_imports)] // Task 05~08 서비스·컨트롤러 계층에서 사용 예정
 pub use profile_repository::ProfileRepository;
 #[allow(unused_imports)] // Task 05~08 서비스·컨트롤러 계층에서 사용 예정

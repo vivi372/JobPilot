@@ -29,6 +29,8 @@ pub mod crawl_manager;
 
 #[allow(unused_imports)] // Task 05(서비스 파이프라인) 및 통합 테스트에서 사용 예정
 pub use crawl_manager::CrawlManager;
+#[allow(unused_imports)] // Task 05(랭킹 모델·필터/랭킹 서비스) 및 통합 테스트에서 사용 예정
+pub use spike_parser::RawJobItem;
 
 /// 크롤러 3사 및 병렬 오케스트레이터의 대상 엔드포인트·동시성·타임아웃 설정 구조체.
 #[derive(Debug, Clone)]

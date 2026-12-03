@@ -60,11 +60,24 @@ fn main() {
                 Box::<dyn std::error::Error>::from(err)
             })?;
 
+            let db_pool_for_service = db_pool.clone();
             app.manage(db_pool);
+
+            // 네트워크 호출 없이 공고 수집·필터·RRF 랭킹 오케스트레이션 서비스를 초기화해 Tauri 상태에 등록합니다.
+            let crawl_service = services::CrawlService::new(db_pool_for_service).map_err(|err| {
+                tracing::error!(
+                    trace_id = %setup_trace_id,
+                    error = %err,
+                    "크롤링 및 랭킹 오케스트레이션 서비스 초기화에 실패했습니다."
+                );
+                Box::<dyn std::error::Error>::from(err)
+            })?;
+            app.manage(crawl_service);
+
             tracing::info!(
                 trace_id = %setup_trace_id,
                 db_path = %db_path.display(),
-                "SQLite 데이터베이스 연결 풀 초기화 및 Tauri 상태 등록을 완료했습니다."
+                "SQLite 데이터베이스 연결 풀 및 CrawlService 상태 등록을 완료했습니다."
             );
             Ok(())
         })
