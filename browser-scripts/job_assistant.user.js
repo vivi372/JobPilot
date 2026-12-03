@@ -56,6 +56,8 @@
         '작성',
         '추가',
         '다운로드',
+        '선택완료',
+        '변경하기',
     ];
 
     /** 현재 페이지에서 이력서 자동 선택이 이미 완료되었는지 여부 */
@@ -509,12 +511,23 @@
             return false;
         }
 
-        // 공고 상세 페이지의 모달 열기 버튼 및 이력서 변경 버튼은 절대 최종 제출 버튼으로 간주하지 않는다.
+        // 공고 상세 페이지의 모달 열기 버튼 및 이력서 변경/선택완료 버튼은 절대 최종 제출 버튼으로 간주하지 않는다.
         if (
             typeof element.matches === 'function' &&
             element.matches(
-                'button.sri_btn_lg, #btnLayerApply, [data-sentry-component="ApplyButton"], .btn-change, .dev-btn-change, .dev-btn-submit-change, .btn_apply_form_close, #btnResumeChange'
+                'button.sri_btn_lg, #btnLayerApply, [data-sentry-component="ApplyButton"], .btn-change, .dev-btn-change, .dev-btn-submit-change, .devBtnResumeEnd, .btn_apply_form_close, #btnResumeChange'
             )
+        ) {
+            return false;
+        }
+        const compactForCheck = normalizeCompactText(
+            (element.textContent || '') + ' ' + (element.value || '')
+        );
+        if (
+            compactForCheck === '선택완료' ||
+            compactForCheck === '변경하기' ||
+            compactForCheck === '이력서변경' ||
+            compactForCheck === '미리보기'
         ) {
             return false;
         }
@@ -570,6 +583,21 @@
             return true;
         }
         if (isFinalSubmitElement(element)) {
+            return true;
+        }
+        const hrefAttr = element.getAttribute ? String(element.getAttribute('href') || '').toLowerCase() : '';
+        const onclickAttr = element.getAttribute ? String(element.getAttribute('onclick') || '').toLowerCase() : '';
+        const classAttr = element.className ? String(element.className).toLowerCase() : '';
+        if (
+            hrefAttr.includes('resumeview') ||
+            hrefAttr.includes('preview') ||
+            hrefAttr.includes('/edit') ||
+            onclickAttr.includes('preview') ||
+            onclickAttr.includes('resumeview') ||
+            classAttr.includes('preview') ||
+            classAttr.includes('btn_preview') ||
+            classAttr.includes('resume_edit')
+        ) {
             return true;
         }
 
@@ -1111,23 +1139,50 @@
                 }
             }
 
-            if (platform === 'INCRUIT' && !resumeSelected) {
+            if (platform === 'INCRUIT') {
                 const currentResumeEl = container.querySelector('#applyLayerIncFormView .rc-txt-ellipsis');
                 const currentTitle = currentResumeEl ? normalizeText(currentResumeEl.textContent || '') : '';
                 const targetTitle = session.target_resume_title ? normalizeText(session.target_resume_title) : '';
-                if (targetTitle && currentTitle && (currentTitle === targetTitle || currentTitle.includes(targetTitle))) {
-                    resumeSelected = true;
-                    showToast(session.target_resume_title);
-                } else if (!incruitResumeChangeClicked && targetTitle) {
-                    const changeBtn = container.querySelector('#btnResumeChange');
-                    if (changeBtn && isElementVisible(changeBtn)) {
-                        incruitResumeChangeClicked = true;
-                        changeBtn.click();
+
+                if (!resumeSelected) {
+                    if (targetTitle && currentTitle && (currentTitle === targetTitle || currentTitle.includes(targetTitle))) {
+                        resumeSelected = true;
+                        showToast(session.target_resume_title);
+                    } else if (!incruitResumeChangeClicked && targetTitle) {
+                        const changeBtn = container.querySelector('#btnResumeChange');
+                        if (changeBtn && isElementVisible(changeBtn)) {
+                            incruitResumeChangeClicked = true;
+                            changeBtn.click();
+                        }
+                    } else if (incruitResumeChangeClicked && targetTitle) {
+                        // #btnResumeChange 클릭 후 열리는 별도 이력서 선택 레이어/목록에서 목표 이력서 탐색
+                        const popupRoots = document.querySelectorAll(
+                            'div[id*="resume"], div[class*="resume"], div[role="dialog"], .rquickbanner-container'
+                        );
+                        for (let p = 0; p < popupRoots.length; p += 1) {
+                            const rootEl = popupRoots[p];
+                            if (rootEl.id === 'applyLayerIncFormView' || !isElementVisible(rootEl)) {
+                                continue;
+                            }
+                            if (selectResumeInContainer(rootEl, session.target_resume_title)) {
+                                // 선택 완료 버튼(.btn_ok, 선택완료 등)이 있으면 함께 클릭
+                                const okBtns = rootEl.querySelectorAll('button, a');
+                                for (let b = 0; b < okBtns.length; b += 1) {
+                                    const okBtn = okBtns[b];
+                                    const okLabel = normalizeCompactText(okBtn.textContent || '');
+                                    if ((okLabel === '선택완료' || okLabel === '확인') && isElementVisible(okBtn)) {
+                                        okBtn.click();
+                                        break;
+                                    }
+                                }
+                                resumeSelected = true;
+                                showToast(session.target_resume_title);
+                                break;
+                            }
+                        }
                     }
                 }
-            }
-
-            if (!resumeSelected) {
+            } else if (!resumeSelected) {
                 const selected = selectResumeInContainer(container, session.target_resume_title);
                 if (selected) {
                     resumeSelected = true;
@@ -1135,12 +1190,14 @@
                 }
             }
 
-            // 사람인은 모달 하단 제출 영역(.area_btns), 인크루트는 .rquickbanner-btm-fix-btn 우선 감시
+            // 사람인은 모달 하단 제출 영역(.area_btns), 인크루트는 .rquickbanner-btm-fix-btn만 감시 (이력서 변경/선택완료 오인 방지)
             const submitScope =
-                (platform === 'SARAMIN' && container.querySelector('.area_btns')) ||
-                (platform === 'INCRUIT' && container.querySelector('.rquickbanner-btm-fix-btn')) ||
-                container;
-            attachSubmitListeners(submitScope, session);
+                platform === 'SARAMIN'
+                    ? container.querySelector('.area_btns')
+                    : container.querySelector('.rquickbanner-btm-fix-btn');
+            if (submitScope) {
+                attachSubmitListeners(submitScope, session);
+            }
         }
     }
 
@@ -1265,9 +1322,11 @@
         if (applyOpenerClicked || resumeSelected) {
             return;
         }
+        const pathname = window.location.pathname || '';
         if (
             document.querySelector('div.wrap_global_apply, div.apply-page, div.rquickbanner-container') ||
-            /OnPass|apply|jobpost_apply/i.test(window.location.href)
+            /\/(OnPass|apply|jobpost_apply)/i.test(pathname) ||
+            /^apply\./i.test(window.location.hostname)
         ) {
             applyOpenerClicked = true;
             return;
@@ -1286,6 +1345,7 @@
 
         if (openerBtn && isElementVisible(openerBtn)) {
             applyOpenerClicked = true;
+            console.info('[구직비서] 지원 모달 열기 버튼 자동 클릭:', platform);
             openerBtn.click();
         }
     }
@@ -1476,7 +1536,16 @@
         if (myGeneration !== initGeneration) {
             return;
         }
-        if (!isMatchingActiveJob(session, window.location.href, document.referrer)) {
+        const matched = isMatchingActiveJob(session, window.location.href, document.referrer);
+        console.info('[구직비서] 세션 조회 완료:', {
+            hasActiveJob: Boolean(session && session.has_active_job),
+            platform: session ? session.platform : null,
+            externalId: session ? session.external_id : null,
+            targetResume: session ? session.target_resume_title : null,
+            matched,
+            href: window.location.href,
+        });
+        if (!matched) {
             currentSession = null;
             return;
         }
