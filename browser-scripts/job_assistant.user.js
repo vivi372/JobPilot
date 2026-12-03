@@ -66,17 +66,17 @@
     /** 현재 페이지에서 지원 완료 통지(`POST /api/applied`)가 이미 전송되었는지 여부 */
     let applyReported = false;
 
-    /** 잡코리아 `[이력서 변경]` 아코디언 버튼을 이미 클릭해 펼쳤는지 여부 */
-    let jobkoreaAccordionExpanded = false;
+    /** 잡코리아 `[이력서 변경]` 아코디언 버튼 클릭 시도 횟수 */
+    let jobkoreaExpandAttempts = 0;
+
+    /** 인크루트 `[이력서 변경]` 버튼 클릭 시도 횟수 */
+    let incruitChangeAttempts = 0;
 
     /** 공고 상세 페이지 진입 시 `[입사지원]`/`[즉시 지원]`/`[바로지원]` 열기 버튼을 자동 클릭했는지 여부 */
     let applyOpenerClicked = false;
 
     /** 사람인 지원 모달에서 `[사람인 이력서로 지원]` 양식 선택 버튼을 이미 클릭했는지 여부 */
     let saraminResumeTypeClicked = false;
-
-    /** 인크루트 지원 레이어에서 `[이력서 변경]` 버튼을 이미 클릭했는지 여부 */
-    let incruitResumeChangeClicked = false;
 
     /** 현재 페이지 URL에 매칭되어 활성화된 공고 세션 객체 */
     let currentSession = null;
@@ -1075,7 +1075,7 @@
         }
         if (
             container.matches(
-                'div.wrap_layer_apply, div.layer_apply, #apply_layer, .layer_pop_apply, .popup_apply, .modal_apply, div[role="dialog"], div[class*="layer_apply"]'
+                'div.wrap_global_apply, div.wrap_layer_apply, div.layer_apply, #apply_layer, .layer_pop_apply, div.rquickbanner-container, #applyLayerMainApplyInfo, div.apply-page, .popup_apply, .modal_apply, div[role="dialog"], div[class*="layer_apply"]'
             )
         ) {
             return true;
@@ -1148,24 +1148,19 @@
                     if (targetTitle && currentTitle && (currentTitle === targetTitle || currentTitle.includes(targetTitle))) {
                         resumeSelected = true;
                         showToast(session.target_resume_title);
-                    } else if (!incruitResumeChangeClicked && targetTitle) {
-                        const changeBtn = container.querySelector('#btnResumeChange');
-                        if (changeBtn && isElementVisible(changeBtn)) {
-                            incruitResumeChangeClicked = true;
-                            changeBtn.click();
-                        }
-                    } else if (incruitResumeChangeClicked && targetTitle) {
+                    } else if (targetTitle) {
                         // #btnResumeChange 클릭 후 열리는 별도 이력서 선택 레이어/목록에서 목표 이력서 탐색
+                        let foundPopupResume = false;
                         const popupRoots = document.querySelectorAll(
-                            'div[id*="resume"], div[class*="resume"], div[role="dialog"], .rquickbanner-container'
+                            'div[id*="resume"], div[class*="resume"], div[role="dialog"], div[id*="layer"], .rquickbanner-container'
                         );
                         for (let p = 0; p < popupRoots.length; p += 1) {
                             const rootEl = popupRoots[p];
-                            if (rootEl.id === 'applyLayerIncFormView' || !isElementVisible(rootEl)) {
+                            if (rootEl.id === 'applyLayerIncFormView' || rootEl.id === 'layerJobForm' || !isElementVisible(rootEl)) {
                                 continue;
                             }
                             if (selectResumeInContainer(rootEl, session.target_resume_title)) {
-                                // 선택 완료 버튼(.btn_ok, 선택완료 등)이 있으면 함께 클릭
+                                foundPopupResume = true;
                                 const okBtns = rootEl.querySelectorAll('button, a');
                                 for (let b = 0; b < okBtns.length; b += 1) {
                                     const okBtn = okBtns[b];
@@ -1178,6 +1173,23 @@
                                 resumeSelected = true;
                                 showToast(session.target_resume_title);
                                 break;
+                            }
+                        }
+
+                        if (!foundPopupResume && incruitChangeAttempts < 6) {
+                            const changeBtn = container.querySelector('#btnResumeChange');
+                            if (changeBtn && isElementVisible(changeBtn)) {
+                                incruitChangeAttempts += 1;
+                                console.info('[구직비서][INCRUIT] 이력서 변경 클릭 시도:', incruitChangeAttempts, {
+                                    currentTitle,
+                                    targetTitle,
+                                });
+                                changeBtn.click();
+                                setTimeout(function retryIncruit() {
+                                    if (!resumeSelected && currentSession) {
+                                        dispatchPlatformHandler(currentSession);
+                                    }
+                                }, 400);
                             }
                         }
                     }
@@ -1260,14 +1272,20 @@
                 const optionWrapper = resumeSection.querySelector('.option-wrapper');
                 const isOptionOpen = optionWrapper ? isElementVisible(optionWrapper) : false;
 
-                if (!isOptionOpen && !jobkoreaAccordionExpanded) {
+                if (!isOptionOpen && jobkoreaExpandAttempts < 6) {
                     const changeBtn =
                         resumeSection.querySelector('button.dev-jobkorea-resume-change, button.dev-btn-change') ||
                         null;
                     if (changeBtn && isElementVisible(changeBtn)) {
-                        jobkoreaAccordionExpanded = true;
+                        jobkoreaExpandAttempts += 1;
+                        console.info('[구직비서][JOBKOREA] 변경 버튼 클릭 시도:', jobkoreaExpandAttempts);
                         changeBtn.click();
                         attachSubmitListeners(container.querySelector('.page-footer') || container, session);
+                        setTimeout(function retryJobKoreaExpand() {
+                            if (!resumeSelected && currentSession) {
+                                dispatchPlatformHandler(currentSession);
+                            }
+                        }, 350);
                         return;
                     }
                 }
@@ -1288,6 +1306,12 @@
                             break;
                         }
                     }
+
+                    console.info('[구직비서][JOBKOREA] 이력서 옵션 탐색:', {
+                        radioCount: radios.length,
+                        matched: Boolean(matchedRadio),
+                        targetTitleRaw,
+                    });
 
                     if (matchedRadio) {
                         activateSafeResumeTarget(matchedRadio.labelEl || matchedRadio.radio, matchedRadio.radio);
@@ -1449,10 +1473,10 @@
         }
         resumeSelected = false;
         applyReported = false;
-        jobkoreaAccordionExpanded = false;
+        jobkoreaExpandAttempts = 0;
+        incruitChangeAttempts = 0;
         applyOpenerClicked = false;
         saraminResumeTypeClicked = false;
-        incruitResumeChangeClicked = false;
         currentSession = null;
 
         const existingToast = document.getElementById(TOAST_ELEMENT_ID);
