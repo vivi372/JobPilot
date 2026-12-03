@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AppErrorResponse,
+  IpcCallLog,
+  IpcErrorLog,
   LoggedInvokeOptions,
   TraceId,
 } from "../types";
@@ -45,31 +47,82 @@ export function generateTraceId(): TraceId {
 }
 
 /**
+ * IPC 또는 런타임 예외 객체를 사용자 친화적인 문자열 메시지로 정규화한다.
+ *
+ * - 목적: 백엔드 `AppErrorResponse`, JS `Error`, 문자열 예외 등을 일관되게 파싱하여 `"[object Object]"` 노출을 방지한다.
+ * - 입력:
+ *   - `error`: `catch` 블록에서 포착한 알 수 없는 예외 객체
+ *   - `fallback`: 메시지 추출 실패 시 대신 반환할 기본 안내 문구 (선택)
+ * - 반환값: 공백이 아닌 정규화된 한글 또는 원문 오류 메시지 문자열
+ * - 에러: 별도의 예외를 발생시키지 않는다.
+ */
+export function extractErrorMessage(
+  error: unknown,
+  fallback = "요청 처리 중 알 수 없는 오류가 발생했습니다.",
+): string {
+  if (typeof error === "string") {
+    const trimmed = error.trim();
+    if (trimmed.length > 0) {
+      return trimmed;
+    }
+  }
+
+  if (error instanceof Error) {
+    const trimmed = error.message.trim();
+    if (trimmed.length > 0) {
+      return trimmed;
+    }
+  }
+
+  if (typeof error === "object" && error !== null && "message" in error) {
+    const candidate = (error as { message?: unknown }).message;
+    if (typeof candidate === "string") {
+      const trimmed = candidate.trim();
+      if (trimmed.length > 0) {
+        return trimmed;
+      }
+    }
+  }
+
+  return fallback;
+}
+
+/**
  * `x-trace-id` 자동 주입과 콘솔 그룹 로깅이 적용된 Tauri IPC 호출 인터셉터.
  *
- * - 목적: 모든 Tauri 커맨드 호출에 `traceId`를 일관되게 전파하고, 개발자 도구 콘솔에 요청/응답/에러 및 소요 시간을 접힘 그룹으로 기록한다.
+ * - 목적: 모든 Tauri 커맨드 호출에 UUID v4 `trace_id`와 `traceId`를 일관되게 전파하고, 개발자 도구 콘솔에 호출 정보(`cmd`, `trace_id`, `args`, `result`/`error`, `duration_ms`)를 접힘 그룹으로 기록한다.
  * - 입력:
  *   - `command`: 호출할 Rust `#[tauri::command]` 커맨드 이름
- *   - `args`: 커맨드에 전달할 인자 객체 (선택)
+ *   - `args`: 커맨드에 전달할 제네릭 인자 객체 (선택)
  *   - `options`: 외부 `traceId` 지정 및 콘솔 로깅 억제(`silent`) 설정 (선택)
  * - 반환값: Rust 커맨드가 직렬화해 반환하는 제네릭 타입 `T`의 프로미스
- * - 에러: IPC 호출 실패 시 백엔드의 `AppErrorResponse` 또는 런타임 오류를 콘솔에 기록한 뒤 원본 예외를 그대로 다시 던진다.
+ * - 에러: IPC 호출 실패 시 백엔드의 `AppErrorResponse` 또는 런타임 오류를 콘솔 에러 그룹으로 기록한 뒤 원본 예외를 그대로 다시 던진다.
  */
-export async function loggedInvoke<T>(
+export async function loggedInvoke<
+  T,
+  A extends object = Record<string, unknown>,
+>(
   command: string,
-  args?: Record<string, unknown>,
+  args?: A,
   options?: LoggedInvokeOptions,
 ): Promise<T> {
-  // 옵션의 traceId -> 인자의 traceId -> 신규 UUID 발급 순으로 추적 식별자를 결정한다.
-  const optionTraceId = options?.traceId?.trim();
-  const argTraceId =
-    typeof args?.traceId === "string" ? args.traceId.trim() : "";
-  const traceId: TraceId = optionTraceId || argTraceId || generateTraceId();
+  const rawRecord = args ? (args as Record<string, unknown>) : undefined;
 
-  // Tauri v2는 Rust 인자 `trace_id`를 JS 페이로드 키 `traceId`로 매핑하므로 동일 키로 주입한다.
+  // 옵션 traceId -> 인자 traceId -> 인자 trace_id -> 신규 UUID v4 발급 순으로 유효한(공백 제외) 추적 식별자를 결정한다.
+  const optionTraceId =
+    typeof options?.traceId === "string" ? options.traceId.trim() : "";
+  const argCamelTraceId =
+    typeof rawRecord?.traceId === "string" ? rawRecord.traceId.trim() : "";
+  const argSnakeTraceId =
+    typeof rawRecord?.trace_id === "string" ? rawRecord.trace_id.trim() : "";
+  const traceId: TraceId =
+    optionTraceId || argCamelTraceId || argSnakeTraceId || generateTraceId();
+
+  // Tauri v2 Rust 인자 매핑(`traceId`)과 IPC 추적 계약(`trace_id`)을 모두 만족하도록 양쪽 키를 주입한다.
   const payload: Record<string, unknown> = {
-    ...(args ?? {}),
+    ...(rawRecord ?? {}),
     traceId,
+    trace_id: traceId,
   };
 
   const startedAt = performance.now();
@@ -79,14 +132,21 @@ export async function loggedInvoke<T>(
     const elapsedMs = Number((performance.now() - startedAt).toFixed(2));
 
     if (!options?.silent) {
+      const callLog: IpcCallLog = {
+        cmd: command,
+        trace_id: traceId,
+        args: payload,
+        result: response,
+        duration_ms: elapsedMs,
+      };
       console.groupCollapsed(
-        `[IPC 성공] ${command} (traceId: ${traceId}, ${elapsedMs}ms)`,
+        `[IPC 성공] ${command} (trace_id: ${traceId}, ${elapsedMs}ms)`,
       );
-      console.log("요청 파라미터:", payload);
-      console.log("추적 식별자(traceId):", traceId);
-      console.log("응답 데이터:", response);
-      console.log("소요 시간(ms):", elapsedMs);
-      console.groupEnd();
+      try {
+        console.log(callLog);
+      } finally {
+        console.groupEnd();
+      }
     }
 
     return response;
@@ -95,17 +155,24 @@ export async function loggedInvoke<T>(
     const errorPayload = error as AppErrorResponse | unknown;
 
     if (!options?.silent) {
+      const errorLog: IpcErrorLog = {
+        cmd: command,
+        trace_id: traceId,
+        args: payload,
+        error: errorPayload,
+        duration_ms: elapsedMs,
+      };
       console.groupCollapsed(
-        `[IPC 실패] ${command} (traceId: ${traceId}, ${elapsedMs}ms)`,
+        `[IPC 실패] ${command} (trace_id: ${traceId}, ${elapsedMs}ms)`,
       );
-      console.log("요청 파라미터:", payload);
-      console.log("추적 식별자(traceId):", traceId);
-      console.error("에러 페이로드:", errorPayload);
-      console.log("소요 시간(ms):", elapsedMs);
-      console.groupEnd();
+      try {
+        console.error(errorLog);
+      } finally {
+        console.groupEnd();
+      }
     }
 
-    // 호출부(훅 또는 스토어)가 UX 태그별 분기를 수행할 수 있도록 원본 에러를 재전파한다.
+    // 호출부(훅 또는 스토어)가 UX 태그별 분기 및 상태 처리를 수행할 수 있도록 원본 에러를 재전파한다.
     throw error;
   }
 }

@@ -4,8 +4,13 @@
  * - `DB`: SQLite 연결 및 쿼리 실행 오류
  * - `CRAWL`: 채용 사이트 HTTP 요청 및 HTML 파싱 오류
  * - `PROFILE`: 사용자 직무 프로필 관리 오류
- * - `JOB`: 채용 공고 필터링·랭킹 처리 오류
+ * - `JOB`: 채용 공고 관리 오류
  * - `AUTH`: 세션 및 외부 연동 인증 오류
+ * - `FILTER`: 1차 하드 룰 필터링 처리 오류
+ * - `RANK`: RRF 앙상블 랭킹 및 매칭 점수 산출 오류
+ * - `LLM`: Gemini API 연동 검색어 추천 오류
+ * - `SESSION`: Active Job 지원 세션 추적 및 상태 반영 오류
+ * - `AXUM`: 로컬 Axum HTTP 서버 바인딩 및 요청 처리 오류
  */
 export type AppDomain =
   | "SYSTEM"
@@ -13,7 +18,12 @@ export type AppDomain =
   | "CRAWL"
   | "PROFILE"
   | "JOB"
-  | "AUTH";
+  | "AUTH"
+  | "FILTER"
+  | "RANK"
+  | "LLM"
+  | "SESSION"
+  | "AXUM";
 
 /**
  * 프론트엔드 UI 분기 처리를 위한 UX 태그 열거형 타입.

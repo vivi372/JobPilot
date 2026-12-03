@@ -1,5 +1,7 @@
 /**
- * 전역 상태 관리 스토어 계층 자리표시자 모듈.
- * - Task 08에서 공고 목록, 프로필, 필터 상태를 관리하는 Zustand 스토어가 추가될 예정이다.
+ * 전역 상태 관리 Zustand 스토어 배럴 재내보내기 모듈.
+ * - 공고(`useJobStore`), 직무 프로필(`useProfileStore`), 전역 설정(`useSettingsStore`) 스토어를 통합 노출한다.
  */
-export {};
+export { useJobStore } from "./useJobStore";
+export { useProfileStore } from "./useProfileStore";
+export { useSettingsStore } from "./useSettingsStore";

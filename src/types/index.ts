@@ -5,7 +5,47 @@
 export type { AppDomain, AppErrorResponse, UxTag } from "./error";
 export type {
   HealthStatus,
+  IpcCallLog,
+  IpcErrorLog,
   LoggedInvokeOptions,
+  TauriEventHandler,
   TraceContext,
   TraceId,
 } from "./trace";
+export type {
+  CrawlAndRankSummary,
+  CrawlJobsParams,
+  GetJobPostingsParams,
+  JobPlatform,
+  JobPostingCard,
+  JobSortOrder,
+  JobStatusChangedPayload,
+  JobStatusType,
+  JobStatusValue,
+  JobStore,
+  JobStoreActions,
+  JobStoreState,
+  OpenJobForApplyParams,
+  PlatformType,
+  UpdatableJobStatus,
+  UpdateJobStatusParams,
+  UseJobPostingsResult,
+} from "./job";
+export type {
+  GenerateKeywordsCommandArgs,
+  GenerateKeywordsParams,
+  JobProfile,
+  ProfileStore,
+  ProfileStoreActions,
+  ProfileStoreState,
+  SaveProfileInput,
+  UseJobProfilesResult,
+} from "./profile";
+export type {
+  AppSettings,
+  SaveSettingsParams,
+  SettingsStore,
+  SettingsStoreActions,
+  SettingsStoreState,
+  UseAppSettingsResult,
+} from "./settings";
