@@ -131,13 +131,19 @@ fn map_raw_job(raw: RawJobTuple, trace_id: &str) -> Result<JobPosting, AppError>
 #[allow(clippy::result_large_err)] // 공용 AppError 시그니처 유지를 위한 결과 에러 크기 예외 허용
 fn resolve_order_by_clause(order_by: Option<&str>, trace_id: &str) -> Result<&'static str, AppError> {
     match order_by {
-        None | Some("rrf_score") | Some("rrf_score_desc") => Ok("rrf_score DESC, id DESC"),
-        Some("match_score") | Some("match_score_desc") => {
+        None | Some("RRF_DESC") | Some("rrf_score") | Some("rrf_score_desc") => {
+            Ok("rrf_score DESC, id DESC")
+        }
+        Some("MATCH_SCORE_DESC") | Some("match_score") | Some("match_score_desc") => {
             Ok("match_score DESC, rrf_score DESC, id DESC")
         }
-        Some("created_at") | Some("created_at_desc") => Ok("created_at DESC, id DESC"),
-        Some("deadline") | Some("deadline_asc") => Ok("deadline ASC, rrf_score DESC, id DESC"),
-        Some("applicants_count") | Some("applicants_count_asc") => {
+        Some("CREATED_AT_DESC") | Some("created_at") | Some("created_at_desc") => {
+            Ok("created_at DESC, id DESC")
+        }
+        Some("DEADLINE_ASC") | Some("deadline") | Some("deadline_asc") => {
+            Ok("deadline ASC, rrf_score DESC, id DESC")
+        }
+        Some("APPLICANTS_ASC") | Some("applicants_count") | Some("applicants_count_asc") => {
             Ok("applicants_count ASC, rrf_score DESC, id DESC")
         }
         Some(other) => Err(db_query_validation_error(

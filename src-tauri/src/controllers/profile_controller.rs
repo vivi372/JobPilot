@@ -2,8 +2,8 @@
 //!
 //! - 목적: 요청 페이로드의 필수 입력 검증, 분산 추적 식별자(`trace_id`) 스팬 바인딩 및 `LlmService` 위임과 표준 응답 변환만 담당하며, 직접적인 SQL 쿼리나 HTTP 호출을 수행하지 않습니다.
 
-use crate::models::GenerateKeywordsRequest;
-use crate::repositories::DbPool;
+use crate::models::{GenerateKeywordsRequest, JobProfile};
+use crate::repositories::{DbPool, ProfileRepository};
 use crate::services::LlmService;
 use crate::utils::error_util::{AppDomain, AppErrorResponse, UxTag};
 use crate::utils::trace_util;
@@ -79,6 +79,79 @@ pub async fn generate_search_keywords(
     tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
 
     handle_generate_search_keywords(&db_pool, &llm_service, request, Some(resolved_trace_id)).await
+}
+
+/// 저장된 모든 활성 직무 프로필 목록을 조회하는 Tauri IPC 커맨드입니다.
+#[tauri::command(rename_all = "snake_case")]
+#[tracing::instrument(skip(db_pool, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+pub fn get_profiles(
+    db_pool: tauri::State<'_, DbPool>,
+    trace_id: Option<String>,
+) -> Result<Vec<JobProfile>, AppErrorResponse> {
+    let resolved_trace_id = trace_util::resolve_trace_id(trace_id.as_deref());
+    tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+    ProfileRepository::get_all_active_profiles(&db_pool, &resolved_trace_id)
+        .map_err(AppErrorResponse::from)
+}
+
+/// 직무 프로필을 신규 생성하거나 기존 프로필을 수정 저장하는 Tauri IPC 커맨드입니다.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command(rename_all = "snake_case")]
+#[tracing::instrument(skip(db_pool, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+pub fn save_profile(
+    db_pool: tauri::State<'_, DbPool>,
+    id: Option<i64>,
+    profile_name: String,
+    portfolio_url: String,
+    tech_tags: Vec<String>,
+    search_keywords: Vec<String>,
+    saramin_resume_title: Option<String>,
+    jobkorea_resume_title: Option<String>,
+    incruit_resume_title: Option<String>,
+    is_active: Option<bool>,
+    trace_id: Option<String>,
+) -> Result<JobProfile, AppErrorResponse> {
+    let resolved_trace_id = trace_util::resolve_trace_id(trace_id.as_deref());
+    tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+    let trimmed_name = profile_name.trim().to_string();
+    if trimmed_name.is_empty() {
+        return Err(AppErrorResponse::new(
+            AppDomain::Profile,
+            UxTag::Field,
+            "EMPTY_NAME",
+            "직무 프로필 이름은 비어 있을 수 없습니다.",
+            &resolved_trace_id,
+        ));
+    }
+
+    let profile_model = JobProfile {
+        id,
+        profile_name: trimmed_name,
+        portfolio_url: portfolio_url.trim().to_string(),
+        tech_tags,
+        search_keywords,
+        saramin_resume_title,
+        jobkorea_resume_title,
+        incruit_resume_title,
+        is_active: is_active.unwrap_or(true),
+        created_at: None,
+        updated_at: None,
+    };
+
+    let saved_id = match id.filter(|value| *value > 0) {
+        Some(existing_id) => {
+            ProfileRepository::update_profile(&db_pool, &profile_model, &resolved_trace_id)
+                .map_err(AppErrorResponse::from)?;
+            existing_id
+        }
+        None => ProfileRepository::create_profile(&db_pool, &profile_model, &resolved_trace_id)
+            .map_err(AppErrorResponse::from)?,
+    };
+
+    ProfileRepository::get_profile_by_id_or_not_found(&db_pool, saved_id, &resolved_trace_id)
+        .map_err(AppErrorResponse::from)
 }
 
 #[cfg(test)]

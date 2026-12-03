@@ -109,7 +109,7 @@ export function MainLayout({
       {header}
 
       {/* 중앙 공고 목록 피드 메인 영역 */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-8 lg:px-10 py-6">
         {children}
       </main>
 

@@ -324,9 +324,13 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
       expect(within(platformGroup).getByRole("button", { name: label })).not.toBeNull();
     }
 
-    // 4) 5종 정렬 드롭다운 옵션 검증
-    const sortSelect = screen.getByLabelText("공고 정렬 기준") as HTMLSelectElement;
-    const optionValues = Array.from(sortSelect.options).map((opt) => opt.value);
+    // 4) 5종 정렬 커스텀 드롭다운 옵션 검증
+    const sortButton = screen.getByLabelText("공고 정렬 기준");
+    fireEvent.click(sortButton);
+    const listbox = screen.getByRole("listbox", { name: "공고 정렬 옵션 목록" });
+    const optionValues = Array.from(
+      within(listbox).getAllByRole("option"),
+    ).map((opt) => opt.getAttribute("data-value"));
     expect(optionValues).toEqual([
       "RRF_DESC",
       "MATCH_SCORE_DESC",
@@ -334,6 +338,7 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
       "APPLICANTS_ASC",
       "DEADLINE_ASC",
     ]);
+    fireEvent.click(sortButton);
 
     // 5) 공고 카드 목록 렌더링 검증
     const cards = container.querySelectorAll("article[data-job-id]");
@@ -367,7 +372,7 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
     });
 
     // 5종 정렬 기준을 순차적으로 변경하여 모두 스토어 상태 및 `order_by` IPC 인자에 반영되는지 검증한다.
-    const sortSelect = screen.getByLabelText("공고 정렬 기준") as HTMLSelectElement;
+    const sortButton = screen.getByLabelText("공고 정렬 기준");
     const sortSequence: JobSortOrder[] = [
       "MATCH_SCORE_DESC",
       "CREATED_AT_DESC",
@@ -377,7 +382,15 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
     ];
 
     for (const sortOrder of sortSequence) {
-      fireEvent.change(sortSelect, { target: { value: sortOrder } });
+      fireEvent.click(sortButton);
+      const listbox = screen.getByRole("listbox", {
+        name: "공고 정렬 옵션 목록",
+      });
+      const targetOption = within(listbox)
+        .getAllByRole("option")
+        .find((opt) => opt.getAttribute("data-value") === sortOrder);
+      expect(targetOption).toBeDefined();
+      fireEvent.click(targetOption!);
       expect(useJobStore.getState().selectedSort).toBe(sortOrder);
 
       await waitFor(() => {
@@ -739,5 +752,69 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
 
     expect(frontendTab.textContent).toBe("프론트엔드");
     expect(backendTab.textContent).toBe("백엔드2");
+  });
+
+  it("Scenario 6: 프로필 복제 시 저장 없이 새 폼만 프리필되고, AI 검색어 추천 재실행 시 기존 검색어를 초기화하고 새 셋으로 교체한다", async () => {
+    const ctx = setupMockIpc();
+    ctx.generateKeywordsQueue.push(["첫번째 키워드", "두번째 키워드", "세번째 키워드"]);
+    ctx.generateKeywordsQueue.push(["새 키워드 A", "새 키워드 B", "새 키워드 C"]);
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText("시니어 백엔드 엔지니어")).not.toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "설정" }));
+    const drawer = screen.getByRole("dialog", { name: "JobPilot 환경 설정" });
+
+    // 1) 기존 프로필 복제 버튼 클릭 -> save_profile IPC 호출 없이 새 프로필 생성 폼으로 프리필된다.
+    const saveCallsBeforeDuplicate = mockedInvoke.mock.calls.filter(
+      ([cmd]) => cmd === "save_profile",
+    ).length;
+
+    fireEvent.click(
+      within(drawer).getByRole("button", { name: "백엔드 프로필 복제" }),
+    );
+
+    expect(within(drawer).getByText("새 직무 프로필 생성")).not.toBeNull();
+    const nameInput = within(drawer).getByLabelText(
+      /직무명/,
+    ) as HTMLInputElement;
+    expect(nameInput.value).toBe("백엔드 (복사본)");
+
+    const portfolioInput = within(drawer).getByLabelText(
+      /포트폴리오 웹사이트 URL/,
+    ) as HTMLInputElement;
+    expect(portfolioInput.value).toBe("https://github.com/jobpilot/backend-portfolio");
+
+    const saveCallsAfterDuplicate = mockedInvoke.mock.calls.filter(
+      ([cmd]) => cmd === "save_profile",
+    ).length;
+    expect(saveCallsAfterDuplicate).toBe(saveCallsBeforeDuplicate);
+
+    // 2) AI 검색어 추천 1차 실행 -> 기존 검색어 칩을 초기화하고 1차 추천 3개만 표시한다.
+    const aiBtn = within(drawer).getByRole("button", {
+      name: /AI 검색어 추천/,
+    });
+    fireEvent.click(aiBtn);
+
+    await waitFor(() => {
+      expect(within(drawer).getByText("첫번째 키워드")).not.toBeNull();
+    });
+    expect(
+      within(drawer).queryByRole("button", { name: "백엔드 검색어 삭제" }),
+    ).toBeNull();
+
+    // 3) AI 검색어 추천 2차 재실행 -> 1차 키워드가 누적되지 않고 2차 키워드로 완전히 교체된다.
+    fireEvent.click(aiBtn);
+
+    await waitFor(() => {
+      expect(within(drawer).getByText("새 키워드 A")).not.toBeNull();
+    });
+    expect(within(drawer).queryByText("첫번째 키워드")).toBeNull();
+    expect(within(drawer).queryByText("두번째 키워드")).toBeNull();
+    expect(within(drawer).getByText("새 키워드 B")).not.toBeNull();
+    expect(within(drawer).getByText("새 키워드 C")).not.toBeNull();
   });
 });

@@ -6,7 +6,9 @@
 // @author       JobPilot
 // @match        https://*.saramin.co.kr/*
 // @match        https://*.jobkorea.co.kr/*
+// @match        https://apply.jobkorea.co.kr/*
 // @match        https://*.incruit.com/*
+// @match        https://apply.incruit.com/*
 // @grant        GM_xmlhttpRequest
 // @connect      localhost
 // @run-at       document-idle
@@ -347,12 +349,19 @@
         const searchParams = urlObj.searchParams;
         const href = urlObj.href;
         const pathname = urlObj.pathname || '';
+        const isPopupOrFrameContext =
+            window !== window.top ||
+            Boolean(window.opener) ||
+            /\/(apply|onpass|support|resume|jobpost_apply)/i.test(pathname) ||
+            /^apply\./i.test(urlObj.hostname);
 
         if (currentPlatform === 'SARAMIN') {
             return (
                 searchParams.get('rec_idx') === extId ||
                 searchParams.get('idx') === extId ||
-                containsTokenBoundaryId(href, extId)
+                containsTokenBoundaryId(href, extId) ||
+                containsTokenBoundaryId(referrerUrl || '', extId) ||
+                isPopupOrFrameContext
             );
         }
 
@@ -361,7 +370,7 @@
                 '/GI_Read/' + escapeRegExp(extId) + '(?:$|[^0-9A-Za-z_])',
                 'i'
             );
-            const paramKeys = ['GI_No', 'GNo', 'gi_no', 'gno'];
+            const paramKeys = ['GI_No', 'GNo', 'gi_no', 'gno', 'giNo', 'job_id'];
             let hasMatchingParam = false;
             for (let i = 0; i < paramKeys.length; i += 1) {
                 if (searchParams.get(paramKeys[i]) === extId) {
@@ -369,19 +378,31 @@
                     break;
                 }
             }
-            const isApplyPopupFromReferrer =
-                /apply/i.test(pathname) && containsTokenBoundaryId(referrerUrl || '', extId);
 
             return (
                 giReadPattern.test(pathname) ||
                 hasMatchingParam ||
                 containsTokenBoundaryId(href, extId) ||
-                isApplyPopupFromReferrer
+                containsTokenBoundaryId(referrerUrl || '', extId) ||
+                isPopupOrFrameContext
             );
         }
 
         if (currentPlatform === 'INCRUIT') {
-            return searchParams.get('job') === extId || containsTokenBoundaryId(href, extId);
+            const incruitParams = ['job', 'jobno', 'anno_id', 'job_id'];
+            let hasMatchingIncruitParam = false;
+            for (let i = 0; i < incruitParams.length; i += 1) {
+                if (searchParams.get(incruitParams[i]) === extId) {
+                    hasMatchingIncruitParam = true;
+                    break;
+                }
+            }
+            return (
+                hasMatchingIncruitParam ||
+                containsTokenBoundaryId(href, extId) ||
+                containsTokenBoundaryId(referrerUrl || '', extId) ||
+                isPopupOrFrameContext
+            );
         }
 
         return false;
@@ -772,9 +793,9 @@
                 }
                 if (!radio.checked) {
                     radio.checked = true;
-                    radio.dispatchEvent(new Event('change', { bubbles: true }));
-                    radio.dispatchEvent(new Event('input', { bubbles: true }));
                 }
+                radio.dispatchEvent(new Event('input', { bubbles: true }));
+                radio.dispatchEvent(new Event('change', { bubbles: true }));
             }
             return true;
         }
@@ -783,6 +804,7 @@
             return false;
         }
         target.click();
+        target.dispatchEvent(new Event('change', { bubbles: true }));
         return true;
     }
 
@@ -1007,21 +1029,25 @@
      * @returns {void}
      */
     function handleSaraminOrIncruitMutation(session, platform) {
+        const isDedicatedApplyContext =
+            window !== window.top ||
+            Boolean(window.opener) ||
+            /apply|onpass|support|jobpost_apply/i.test(window.location.href);
         const selector =
             platform === 'SARAMIN'
                 ? 'div.wrap_layer_apply, div.layer_apply, #apply_layer, .layer_pop_apply'
-                : 'div[class*="layer"], div[id*="apply"], div[class*="apply"], .popup_apply, .modal_apply';
+                : 'div[class*="layer"], div[id*="apply"], div[class*="apply"], div[class*="resume"], ul[class*="resume"], .popup_apply, .modal_apply, div[role="dialog"], form[name*="apply"]';
 
         const matched = document.querySelectorAll(selector);
         const containers = [];
         for (let i = 0; i < matched.length; i += 1) {
             const el = matched[i];
-            if (isElementVisible(el) && isApplyFormContainer(el)) {
+            if (isElementVisible(el) && (isDedicatedApplyContext || isApplyFormContainer(el))) {
                 containers.push(el);
             }
         }
 
-        if (containers.length === 0 && /apply/i.test(window.location.pathname) && document.body) {
+        if (containers.length === 0 && isDedicatedApplyContext && document.body) {
             containers.push(document.body);
         }
 
@@ -1045,9 +1071,12 @@
      * @returns {void}
      */
     function handleJobKoreaMutation(session) {
-        const isDedicatedApplyPage = /apply/i.test(window.location.pathname);
+        const isDedicatedApplyPage =
+            window !== window.top ||
+            Boolean(window.opener) ||
+            /apply|onpass|support/i.test(window.location.href);
         const modalSelector =
-            'div[class*="apply"], div[id*="apply"], div[class*="layer_apply"], div[class*="modal"], div[role="dialog"], .popup_apply';
+            'div[class*="apply"], div[id*="apply"], div[class*="layer_apply"], div[class*="modal"], div[class*="popup"], div[role="dialog"], .popup_apply, section[class*="apply"], form[class*="apply"]';
         const matched = document.querySelectorAll(modalSelector);
         const containers = [];
 

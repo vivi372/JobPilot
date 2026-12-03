@@ -427,6 +427,7 @@ fn merge_saramin_details(first: JobDetailParsed, second: JobDetailParsed) -> Job
         preferred_skills,
         is_external_apply,
         is_fallback,
+        applicants_count: second.applicants_count.or(first.applicants_count),
     }
 }
 

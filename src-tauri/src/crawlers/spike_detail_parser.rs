@@ -25,6 +25,31 @@ pub struct JobDetailParsed {
     pub is_external_apply: bool,
     /// 통이미지/스크립트/iframe 구조로 본문 텍스트 추출이 제한될 경우 `true`.
     pub is_fallback: bool,
+    /// 상세 페이지에 공개된 지원자 수(비공개/`**`/로그인 필요 시 `None`).
+    #[serde(default)]
+    pub applicants_count: Option<i32>,
+}
+
+/// 상세 페이지 DOM(`#apply_cnt` 등)에서 숫자형 지원자 수를 안전하게 추출합니다.
+fn extract_detail_applicants_count(document: &Html, selectors: &[&str]) -> Option<i32> {
+    for raw_sel in selectors {
+        let Ok(sel) = Selector::parse(raw_sel) else {
+            continue;
+        };
+        for el in document.select(&sel) {
+            let text = clean_text(&el.text().collect::<String>());
+            if text.is_empty() || text.contains('*') {
+                continue;
+            }
+            let digits: String = text.chars().filter(|ch| ch.is_ascii_digit()).collect();
+            if let Ok(count) = digits.parse::<i32>() {
+                if count > 0 {
+                    return Some(count);
+                }
+            }
+        }
+    }
+    None
 }
 
 /// HTML 조각 내 `<br>` 태그 등을 줄바꿈으로 치환한 뒤 텍스트 노드를 결합합니다.
@@ -221,6 +246,10 @@ pub fn parse_saramin_detail_html(html: &str) -> JobDetailParsed {
 
     let is_remote = detect_remote_type(&combined_text);
     let (main_tasks, qualifications, preferred_skills) = extract_section_summaries(&combined_text);
+    let applicants_count = extract_detail_applicants_count(
+        &document,
+        &[".jv_statics .count", ".apply_cnt", "#apply_cnt"],
+    );
 
     JobDetailParsed {
         is_remote,
@@ -230,6 +259,7 @@ pub fn parse_saramin_detail_html(html: &str) -> JobDetailParsed {
         preferred_skills,
         is_external_apply,
         is_fallback,
+        applicants_count,
     }
 }
 
@@ -336,6 +366,10 @@ pub fn parse_jobkorea_detail_html(html: &str) -> JobDetailParsed {
     if qualifications.is_none() && !clean_text(&section_text).is_empty() {
         qualifications = Some(clean_text(&section_text).chars().take(240).collect());
     }
+    let applicants_count = extract_detail_applicants_count(
+        &document,
+        &["[data-test='applicant-count']", ".applicantCount", "#apply_cnt"],
+    );
 
     JobDetailParsed {
         is_remote,
@@ -345,6 +379,7 @@ pub fn parse_jobkorea_detail_html(html: &str) -> JobDetailParsed {
         preferred_skills,
         is_external_apply,
         is_fallback,
+        applicants_count,
     }
 }
 
@@ -416,6 +451,7 @@ pub fn parse_incruit_detail_html(html: &str) -> JobDetailParsed {
             main_tasks = Some(clean_text(desc).chars().take(240).collect());
         }
     }
+    let applicants_count = extract_detail_applicants_count(&document, &["#apply_cnt"]);
 
     JobDetailParsed {
         is_remote,
@@ -425,6 +461,7 @@ pub fn parse_incruit_detail_html(html: &str) -> JobDetailParsed {
         preferred_skills,
         is_external_apply,
         is_fallback,
+        applicants_count,
     }
 }
 

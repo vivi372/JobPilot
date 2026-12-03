@@ -3,8 +3,12 @@
 
 /// 브라우저 유저스크립트 연동 로컬 Axum REST API 컨트롤러 모듈.
 pub mod axum_api_controller;
-/// 직무 프로필 기반 AI 검색 키워드 증강 등 프로필 도메인 IPC 커맨드 컨트롤러 모듈.
+/// 채용 공고 조회·크롤링·지원 세션 열기·상태 변경 IPC 커맨드 컨트롤러 모듈.
+pub mod job_controller;
+/// 직무 프로필 조회·저장 및 AI 검색 키워드 증강 IPC 커맨드 컨트롤러 모듈.
 pub mod profile_controller;
+/// 앱 전역 설정 조회·저장 IPC 커맨드 컨트롤러 모듈.
+pub mod settings_controller;
 
 #[allow(unused_imports)] // Tauri 커맨드 직접 경로 외 모듈 루트 재노출 호환성 유지
 pub use profile_controller::generate_search_keywords;

@@ -1,4 +1,5 @@
-import { CheckCircle2, ChevronDown, RefreshCw, Settings } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, CheckCircle2, ChevronDown, RefreshCw, Settings } from "lucide-react";
 import logoImg from "../../assets/logo.png";
 import {
   PLATFORM_FILTER_OPTIONS,
@@ -58,9 +59,45 @@ export function Header({
   onTriggerCrawl,
   onOpenSettings,
 }: HeaderProps) {
+  const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
+  const sortDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  // 커스텀 정렬 드롭다운 외부 클릭 또는 Escape 입력 시 메뉴를 닫는다.
+  useEffect(() => {
+    if (!isSortMenuOpen) {
+      return;
+    }
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        sortDropdownRef.current &&
+        !sortDropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsSortMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsSortMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isSortMenuOpen]);
+
+  const activeSortLabel =
+    SORT_OPTIONS.find((option) => option.value === selectedSort)?.label ??
+    "추천순";
+
   return (
     <header className="sticky top-0 z-30 bg-[#0B1424]/95 backdrop-blur-md border-b border-[#182944] shadow-xl shadow-black/35">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6">
+      <div className="max-w-[1440px] w-full mx-auto px-5 sm:px-8 lg:px-10">
         {/* 상단 1행: JobPilot 브랜드 로고 / 플랫폼 필터 칩 / 설정 버튼 */}
         <div className="h-16 flex items-center justify-between gap-3 border-b border-[#16253E]">
           <div className="flex items-center gap-3 min-w-0">
@@ -188,24 +225,65 @@ export function Header({
               <span>지원완료 제외</span>
             </button>
 
-            {/* 5종 공고 정렬 기준 드롭다운 */}
-            <div className="relative">
-              <select
+            {/* 5종 공고 정렬 기준 커스텀 다크 드롭다운 */}
+            <div ref={sortDropdownRef} className="relative">
+              <button
+                type="button"
                 aria-label="공고 정렬 기준"
-                value={selectedSort}
-                onChange={(e) => onChangeSort(e.target.value as JobSortOrder)}
-                className="appearance-none bg-[#060B14] border border-[#1A2D4A] hover:border-[#2A4570] text-slate-200 text-xs font-medium rounded-lg pl-3 pr-8 py-1.5 focus:outline-none focus:border-[#00D2FF] cursor-pointer"
+                aria-haspopup="listbox"
+                aria-expanded={isSortMenuOpen}
+                onClick={() => setIsSortMenuOpen((prev) => !prev)}
+                className={`flex items-center justify-between gap-2 min-w-[152px] bg-[#060B14] border text-slate-200 text-xs font-medium rounded-lg pl-3 pr-2.5 py-1.5 transition-colors cursor-pointer ${
+                  isSortMenuOpen
+                    ? "border-[#00D2FF] text-[#7CEBFF] shadow-[0_0_0_1px_rgba(0,210,255,0.25)]"
+                    : "border-[#1A2D4A] hover:border-[#2A4570]"
+                }`}
               >
-                {SORT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    정렬: {option.label}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                className="w-3.5 h-3.5 text-[#7D97BA] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
+                <span className="truncate">정렬: {activeSortLabel}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-[#7D97BA] shrink-0 transition-transform duration-150 ${
+                    isSortMenuOpen ? "rotate-180 text-[#4CE4FF]" : ""
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {isSortMenuOpen && (
+                <ul
+                  role="listbox"
+                  aria-label="공고 정렬 옵션 목록"
+                  className="absolute right-0 mt-1.5 w-48 py-1 rounded-xl bg-[#0B1424] border border-[#1E3356] shadow-2xl shadow-black/80 z-50 backdrop-blur-md"
+                >
+                  {SORT_OPTIONS.map((option) => {
+                    const isSelected = option.value === selectedSort;
+                    return (
+                      <li
+                        key={option.value}
+                        role="option"
+                        aria-selected={isSelected}
+                        data-value={option.value}
+                        onClick={() => {
+                          onChangeSort(option.value);
+                          setIsSortMenuOpen(false);
+                        }}
+                        className={`px-3 py-2 text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                          isSelected
+                            ? "bg-[#00D2FF]/12 text-[#5CE4FF] font-semibold"
+                            : "text-slate-300 hover:bg-[#13223B] hover:text-white"
+                        }`}
+                      >
+                        <span>{option.label}</span>
+                        {isSelected && (
+                          <Check
+                            className="w-3.5 h-3.5 text-[#00D2FF] shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
 
             {/* 다중 검색어 기반 병렬 크롤링 및 RRF 수집 트리거 버튼 */}

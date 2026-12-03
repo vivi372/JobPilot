@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  Copy,
   Cpu,
   FileText,
   Globe,
@@ -126,8 +127,10 @@ export function ProfileSettingsTab({
     message: string;
   } | null>(null);
 
-  // 사용자가 명시적으로 '+ 새 프로필 추가'를 눌렀는지 여부 (초기 비동기 로드 자동 선택과 구분)
+  // 사용자가 명시적으로 '+ 새 프로필 추가' 또는 '[복제]'를 눌렀는지 여부 (초기 비동기 로드 자동 선택과 구분)
   const userPickedNewRef = useRef(false);
+  // 복제 클릭 시 새 프로필 생성 모드("new") 전환 직후 useEffect가 빈 초안으로 덮어쓰지 않도록 임시 보관
+  const pendingDuplicateDraftRef = useRef<SaveProfileInput | null>(null);
   // 비동기 AI 추천 응답이 다른 프로필 폼에 섞이지 않도록 현재 선택 ID와 마운트 상태를 추적
   const selectedIdRef = useRef<number | "new">(selectedId);
   selectedIdRef.current = selectedId;
@@ -165,6 +168,11 @@ export function ProfileSettingsTab({
   // 선택 대상 프로필이 바뀌거나 백엔드 데이터가 갱신되면 폼 초안을 동기화한다.
   useEffect(() => {
     if (selectedId === "new") {
+      if (pendingDuplicateDraftRef.current !== null) {
+        setDraft(pendingDuplicateDraftRef.current);
+        pendingDuplicateDraftRef.current = null;
+        return;
+      }
       setDraft(createDraftFromProfile(null));
       return;
     }
@@ -173,6 +181,39 @@ export function ProfileSettingsTab({
       setDraft(createDraftFromProfile(selectedProfile));
     }
   }, [selectedId, selectedProfile]);
+
+  /**
+   * 기존 직무 프로필의 내용을 새 프로필 작성 폼(`id: null`)으로 복제해 채운다.
+   * - 즉시 백엔드에 저장하지 않고 사용자가 직무명·키워드를 수정한 뒤 저장하도록 유도한다.
+   */
+  const handleDuplicateProfile = (sourceProfile: JobProfile) => {
+    if (isGeneratingKeywords || isSavingProfile) {
+      return;
+    }
+
+    const duplicatedDraft: SaveProfileInput = {
+      id: null,
+      profile_name: `${sourceProfile.profile_name} (복사본)`,
+      portfolio_url: sourceProfile.portfolio_url,
+      tech_tags: [...sourceProfile.tech_tags],
+      search_keywords: [...sourceProfile.search_keywords],
+      saramin_resume_title: sourceProfile.saramin_resume_title ?? "",
+      jobkorea_resume_title: sourceProfile.jobkorea_resume_title ?? "",
+      incruit_resume_title: sourceProfile.incruit_resume_title ?? "",
+      is_active: true,
+    };
+
+    userPickedNewRef.current = true;
+    pendingDuplicateDraftRef.current = duplicatedDraft;
+    setSelectedId("new");
+    setDraft(duplicatedDraft);
+    setNewTechTagInput("");
+    setNewKeywordInput("");
+    setFeedback({
+      type: "success",
+      message: "프로필 내용이 복사되었습니다. 수정 후 저장해주세요.",
+    });
+  };
 
   /**
    * 편집 대상 프로필 또는 신규 생성 모드로 전환한다.
@@ -274,26 +315,32 @@ export function ProfileSettingsTab({
     const originTargetKey = selectedId;
 
     try {
-      const generated = await onGenerateKeywords(trimmedName, draft.tech_tags);
+      // 검색어 추천은 기술 스택에 치우치지 않도록 직무명만 LLM에 전달한다.
+      const generated = await onGenerateKeywords(trimmedName, []);
 
       // 비동기 응답 도착 시점에 언마운트되었거나 대상 프로필이 바뀐 경우 폼 오염을 방지한다.
       if (!isMountedRef.current || selectedIdRef.current !== originTargetKey) {
         return;
       }
 
-      setDraft((prev) => {
-        const existing = new Set(prev.search_keywords);
-        const merged = [...prev.search_keywords];
-
-        for (const keyword of generated) {
-          const trimmed = keyword.trim();
-          if (trimmed && !existing.has(trimmed)) {
-            existing.add(trimmed);
-            merged.push(trimmed);
-          }
+      // 기존 누적 병합을 제거하고 새로 추천받은 키워드 셋으로 통째로 교체(Replace)한다.
+      const seen = new Set<string>();
+      const replacedKeywords: string[] = [];
+      for (const keyword of generated) {
+        const trimmed = keyword.trim();
+        if (trimmed && !seen.has(trimmed)) {
+          seen.add(trimmed);
+          replacedKeywords.push(trimmed);
         }
+      }
 
-        return { ...prev, search_keywords: merged };
+      setDraft((prev) => ({
+        ...prev,
+        search_keywords: replacedKeywords,
+      }));
+      setFeedback({
+        type: "success",
+        message: "새로운 추천 검색어 셋으로 교체되었습니다.",
       });
     } catch (err: unknown) {
       if (!isMountedRef.current) {
@@ -382,19 +429,30 @@ export function ProfileSettingsTab({
         {profiles.map((profile) => {
           const isSelected = selectedId === profile.id;
           return (
-            <button
-              key={profile.id}
-              type="button"
-              disabled={isBusy}
-              onClick={() => handleSelectTarget(profile.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                isSelected
-                  ? "bg-[#00D2FF]/15 text-[#5CE4FF] border-[#00D2FF]/45"
-                  : "bg-[#101C31] text-[#849EC2] border-[#1C3050] hover:text-slate-200 hover:border-[#2A4570]"
-              }`}
-            >
-              {profile.profile_name}
-            </button>
+            <div key={profile.id} className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => handleSelectTarget(profile.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                  isSelected
+                    ? "bg-[#00D2FF]/15 text-[#5CE4FF] border-[#00D2FF]/45"
+                    : "bg-[#101C31] text-[#849EC2] border-[#1C3050] hover:text-slate-200 hover:border-[#2A4570]"
+                }`}
+              >
+                {profile.profile_name}
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => handleDuplicateProfile(profile)}
+                aria-label={`${profile.profile_name} 프로필 복제`}
+                title={`${profile.profile_name} 프로필 복제`}
+                className="p-1.5 rounded-lg bg-[#0A1324] text-[#7D97BA] border border-[#1B2E4C] hover:text-[#4CE4FF] hover:border-[#00D2FF]/45 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
           );
         })}
 
@@ -424,10 +482,22 @@ export function ProfileSettingsTab({
                 : `${selectedProfile?.profile_name ?? draft.profile_name} 프로필 편집`}
             </span>
           </span>
-          {selectedId !== "new" && (
-            <span className="jp-mono text-[11px] text-[#7D97BA]">
-              ID #{selectedId}
-            </span>
+          {selectedId !== "new" && selectedProfile && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => handleDuplicateProfile(selectedProfile)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0A1324] text-[#8EA7CA] border border-[#1B2E4C] hover:text-[#4CE4FF] hover:border-[#00D2FF]/45 text-[11px] font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                title="현재 프로필 내용을 새 프로필 폼으로 복제"
+              >
+                <Copy className="w-3 h-3" aria-hidden="true" />
+                <span>복제</span>
+              </button>
+              <span className="jp-mono text-[11px] text-[#7D97BA]">
+                ID #{selectedId}
+              </span>
+            </div>
           )}
         </div>
 

@@ -15,31 +15,115 @@ static HYBRID_REMOTE_REGEX: OnceLock<Regex> = OnceLock::new();
 /// 매칭 대상 기술 스택 화이트리스트 (`(정규식 패턴, 표준 표기명)`).
 const TECH_STACK_SPECS: &[(&str, &str)] = &[
     (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(rust)(?:$|[^a-zA-Z0-9_가-힣])", "Rust"),
-    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(golang)(?:$|[^a-zA-Z0-9_가-힣])", "Golang"),
-    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(go)(?:$|[^a-zA-Z0-9_가-힣])", "Go"),
-    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(python)(?:$|[^a-zA-Z0-9_가-힣])", "Python"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(golang|go)(?:$|[^a-zA-Z0-9_가-힣])", "Go"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(python|파이썬)(?:$|[^a-zA-Z0-9_가-힣])", "Python"),
     (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(java)(?:$|[^a-zA-Z0-9_가-힣])", "Java"),
-    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(kotlin)(?:$|[^a-zA-Z0-9_가-힣])", "Kotlin"),
-    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(typescript)(?:$|[^a-zA-Z0-9_가-힣])", "TypeScript"),
-    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(javascript)(?:$|[^a-zA-Z0-9_가-힣])", "JavaScript"),
-    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(react)(?:$|[^a-zA-Z0-9_가-힣])", "React"),
-    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(vue(?:\.js)?)(?:$|[^a-zA-Z0-9_가-힣])", "Vue"),
-    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(node\.js)(?:$|[^a-zA-Z0-9_가-힣])", "Node.js"),
-    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(nestjs)(?:$|[^a-zA-Z0-9_가-힣])", "NestJS"),
-    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(spring(?:\s*boot)?)(?:$|[^a-zA-Z0-9_가-힣])", "Spring"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(kotlin|코틀린)(?:$|[^a-zA-Z0-9_가-힣])", "Kotlin"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(c\+\+|cpp)(?:$|[^a-zA-Z0-9_가-힣])", "C++"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(c#|csharp)(?:$|[^a-zA-Z0-9_가-힣])", "C#"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(\.net|dotnet|asp\.net)(?:$|[^a-zA-Z0-9_가-힣])", ".NET"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(php)(?:$|[^a-zA-Z0-9_가-힣])", "PHP"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(ruby)(?:$|[^a-zA-Z0-9_가-힣])", "Ruby"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(swift)(?:$|[^a-zA-Z0-9_가-힣])", "Swift"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(flutter)(?:$|[^a-zA-Z0-9_가-힣])", "Flutter"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(typescript|타입스크립트)(?:$|[^a-zA-Z0-9_가-힣])", "TypeScript"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(javascript|자바스크립트)(?:$|[^a-zA-Z0-9_가-힣])", "JavaScript"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(react\s*native)(?:$|[^a-zA-Z0-9_가-힣])", "React Native"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(react(?:\.js|js)?|리액트)(?:$|[^a-zA-Z0-9_가-힣])", "React"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(next(?:\.js|js)?)(?:$|[^a-zA-Z0-9_가-힣])", "Next.js"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(vue(?:\.js|js)?)(?:$|[^a-zA-Z0-9_가-힣])", "Vue"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(nuxt(?:\.js|js)?)(?:$|[^a-zA-Z0-9_가-힣])", "Nuxt"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(svelte)(?:$|[^a-zA-Z0-9_가-힣])", "Svelte"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(angular)(?:$|[^a-zA-Z0-9_가-힣])", "Angular"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(vite)(?:$|[^a-zA-Z0-9_가-힣])", "Vite"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(tailwind(?:\s*css)?)(?:$|[^a-zA-Z0-9_가-힣])", "Tailwind CSS"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(jsp)(?:$|[^a-zA-Z0-9_가-힣])", "JSP"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(node(?:\.js|js)?)(?:$|[^a-zA-Z0-9_가-힣])", "Node.js"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(nest(?:\.js|js)?)(?:$|[^a-zA-Z0-9_가-힣])", "NestJS"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(express(?:\.js|js)?)(?:$|[^a-zA-Z0-9_가-힣])", "Express"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(spring(?:\s*boot)?|스프링\s*부트|스프링)(?:$|[^a-zA-Z0-9_가-힣])", "Spring"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(jpa|hibernate)(?:$|[^a-zA-Z0-9_가-힣])", "JPA"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(mybatis)(?:$|[^a-zA-Z0-9_가-힣])", "MyBatis"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(querydsl)(?:$|[^a-zA-Z0-9_가-힣])", "QueryDSL"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(prisma)(?:$|[^a-zA-Z0-9_가-힣])", "Prisma"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(typeorm)(?:$|[^a-zA-Z0-9_가-힣])", "TypeORM"),
     (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(fastapi)(?:$|[^a-zA-Z0-9_가-힣])", "FastAPI"),
-    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(docker)(?:$|[^a-zA-Z0-9_가-힣])", "Docker"),
-    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(kubernetes)(?:$|[^a-zA-Z0-9_가-힣])", "Kubernetes"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(django)(?:$|[^a-zA-Z0-9_가-힣])", "Django"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(flask)(?:$|[^a-zA-Z0-9_가-힣])", "Flask"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(docker|도커)(?:$|[^a-zA-Z0-9_가-힣])", "Docker"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(kubernetes|k8s|쿠버네티스)(?:$|[^a-zA-Z0-9_가-힣])", "Kubernetes"),
     (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(aws)(?:$|[^a-zA-Z0-9_가-힣])", "AWS"),
     (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(gcp)(?:$|[^a-zA-Z0-9_가-힣])", "GCP"),
-    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(postgresql)(?:$|[^a-zA-Z0-9_가-힣])", "PostgreSQL"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(azure)(?:$|[^a-zA-Z0-9_가-힣])", "Azure"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(terraform)(?:$|[^a-zA-Z0-9_가-힣])", "Terraform"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(github\s*actions)(?:$|[^a-zA-Z0-9_가-힣])", "GitHub Actions"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(jenkins)(?:$|[^a-zA-Z0-9_가-힣])", "Jenkins"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(nginx)(?:$|[^a-zA-Z0-9_가-힣])", "Nginx"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(linux|리눅스)(?:$|[^a-zA-Z0-9_가-힣])", "Linux"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(sentry)(?:$|[^a-zA-Z0-9_가-힣])", "Sentry"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(pgvector)(?:$|[^a-zA-Z0-9_가-힣])", "pgvector"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(postgre(?:sql)?|postgres)(?:$|[^a-zA-Z0-9_가-힣])", "PostgreSQL"),
     (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(mysql)(?:$|[^a-zA-Z0-9_가-힣])", "MySQL"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(mariadb)(?:$|[^a-zA-Z0-9_가-힣])", "MariaDB"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(oracle|오라클)(?:$|[^a-zA-Z0-9_가-힣])", "Oracle"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(sqlite)(?:$|[^a-zA-Z0-9_가-힣])", "SQLite"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(dynamodb)(?:$|[^a-zA-Z0-9_가-힣])", "DynamoDB"),
     (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(redis)(?:$|[^a-zA-Z0-9_가-힣])", "Redis"),
-    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(mongodb)(?:$|[^a-zA-Z0-9_가-힣])", "MongoDB"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(mongodb|mongo)(?:$|[^a-zA-Z0-9_가-힣])", "MongoDB"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(elasticsearch)(?:$|[^a-zA-Z0-9_가-힣])", "Elasticsearch"),
     (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(graphql)(?:$|[^a-zA-Z0-9_가-힣])", "GraphQL"),
     (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(grpc)(?:$|[^a-zA-Z0-9_가-힣])", "gRPC"),
     (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(kafka)(?:$|[^a-zA-Z0-9_가-힣])", "Kafka"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(rabbitmq)(?:$|[^a-zA-Z0-9_가-힣])", "RabbitMQ"),
+    (r"(?i)(?:^|[^a-zA-Z0-9_가-힣])(git)(?:$|[^a-zA-Z0-9_가-힣])", "Git"),
 ];
+
+/// 기술 스택 문자열의 표기 변형(`.js`, 공백, 대소문자, 약어, 한글 별칭)을 표준 비교 키로 정규화합니다.
+///
+/// - 목적: 회사마다 다르게 적는 기술명(`Spring Boot` vs `Spring`, `NextJS` vs `Next.js`, `Postgres` vs `PostgreSQL`, `K8s` vs `Kubernetes` 등)이 매칭 점수 계산에서 누락되지 않도록 통일합니다.
+/// - 입력/인자: `raw` - 원시 기술 스택 문자열 슬라이스
+/// - 반환값: 정규화된 소문자 표준 키(`String`)
+/// - 에러: 없음
+pub fn canonicalize_tech_tag(raw: &str) -> String {
+    let trimmed = raw.trim().to_lowercase();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+
+    let compact: String = trimmed
+        .chars()
+        .filter(|ch| !ch.is_whitespace() && *ch != '.' && *ch != '-' && *ch != '_')
+        .collect();
+
+    match compact.as_str() {
+        "golang" | "go" => "go".to_string(),
+        "python" | "파이썬" => "python".to_string(),
+        "kotlin" | "코틀린" => "kotlin".to_string(),
+        "cplusplus" | "cpp" | "c++" => "c++".to_string(),
+        "csharp" | "c#" => "c#".to_string(),
+        "dotnet" | "net" | "aspnet" => ".net".to_string(),
+        "ts" | "typescript" | "타입스크립트" => "typescript".to_string(),
+        "js" | "javascript" | "자바스크립트" => "javascript".to_string(),
+        "reactnative" | "rn" => "react native".to_string(),
+        "react" | "reactjs" | "리액트" => "react".to_string(),
+        "next" | "nextjs" => "next.js".to_string(),
+        "vue" | "vuejs" => "vue".to_string(),
+        "nuxt" | "nuxtjs" => "nuxt".to_string(),
+        "tailwind" | "tailwindcss" => "tailwind css".to_string(),
+        "node" | "nodejs" => "node.js".to_string(),
+        "nest" | "nestjs" => "nestjs".to_string(),
+        "express" | "expressjs" => "express".to_string(),
+        "spring" | "springboot" | "스프링" | "스프링부트" => "spring".to_string(),
+        "jpa" | "hibernate" => "jpa".to_string(),
+        "docker" | "도커" => "docker".to_string(),
+        "kubernetes" | "k8s" | "쿠버네티스" => "kubernetes".to_string(),
+        "postgres" | "postgresql" => "postgresql".to_string(),
+        "mongo" | "mongodb" => "mongodb".to_string(),
+        "oracle" | "오라클" => "oracle".to_string(),
+        "linux" | "리눅스" => "linux".to_string(),
+        _ => trimmed,
+    }
+}
 
 /// 컴파일된 기술 스택 정규식 목록 캐시.
 static TECH_STACK_REGEXES: OnceLock<Vec<(Regex, &'static str)>> = OnceLock::new();

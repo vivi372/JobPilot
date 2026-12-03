@@ -112,12 +112,87 @@ fn main() {
                 db_path = %db_path.display(),
                 "SQLite 데이터베이스 연결 풀, CrawlService, LlmService 및 SessionService/Axum 서버 등록을 완료했습니다."
             );
+
+            // Windows 11 포커싱 시 시스템 강조색(파란색)으로 타이틀바가 변하지 않도록 검은색 캡션을 강제 적용합니다.
+            #[cfg(target_os = "windows")]
+            if let Some(main_window) = app.get_webview_window("main") {
+                apply_windows_dark_caption(&main_window);
+            }
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             controllers::health_check,
-            controllers::profile_controller::generate_search_keywords
+            controllers::profile_controller::generate_search_keywords,
+            controllers::profile_controller::get_profiles,
+            controllers::profile_controller::save_profile,
+            controllers::settings_controller::get_settings,
+            controllers::settings_controller::save_settings,
+            controllers::job_controller::get_job_postings,
+            controllers::job_controller::crawl_jobs,
+            controllers::job_controller::open_job_for_apply,
+            controllers::job_controller::open_external_url,
+            controllers::job_controller::update_job_status,
         ])
         .run(tauri::generate_context!())
         .expect("JobPilot Tauri 애플리케이션 실행 중 오류가 발생했습니다");
+}
+
+/// Windows DWM API를 동적 로드해 창 포커스 여부와 무관하게 타이틀바를 검은색(`#000000`)으로 고정합니다.
+#[cfg(target_os = "windows")]
+fn apply_windows_dark_caption(window: &tauri::WebviewWindow) {
+    use std::ffi::c_void;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LoadLibraryA(lp_lib_file_name: *const u8) -> *mut c_void;
+        fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const u8) -> *mut c_void;
+    }
+
+    type DwmSetWindowAttributeFn =
+        unsafe extern "system" fn(*mut c_void, u32, *const c_void, u32) -> i32;
+
+    const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
+    const DWMWA_BORDER_COLOR: u32 = 34;
+    const DWMWA_CAPTION_COLOR: u32 = 35;
+
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+
+    unsafe {
+        let dwmapi = LoadLibraryA(b"dwmapi.dll\0".as_ptr());
+        if dwmapi.is_null() {
+            return;
+        }
+        let proc = GetProcAddress(dwmapi, b"DwmSetWindowAttribute\0".as_ptr());
+        if proc.is_null() {
+            return;
+        }
+        let set_attr: DwmSetWindowAttributeFn = std::mem::transmute(proc);
+
+        let hwnd_ptr = hwnd.0;
+        let dark_mode: i32 = 1;
+        let black_caption: u32 = 0x0000_0000;
+        let dark_border: u32 = 0x0010_0804;
+
+        let _ = set_attr(
+            hwnd_ptr,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            (&raw const dark_mode).cast(),
+            std::mem::size_of::<i32>() as u32,
+        );
+        let _ = set_attr(
+            hwnd_ptr,
+            DWMWA_CAPTION_COLOR,
+            (&raw const black_caption).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+        let _ = set_attr(
+            hwnd_ptr,
+            DWMWA_BORDER_COLOR,
+            (&raw const dark_border).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+    }
 }

@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import { loggedInvoke } from "../../services/tauri-client";
 import type { JobPostingCard, JobProfile } from "../../types";
 import {
   evaluateBlacklistSafety,
@@ -241,6 +242,15 @@ export function JobAccordion({
                 href={job.detail_url}
                 target="_blank"
                 rel="noreferrer"
+                onClick={(event) => {
+                  // Tauri WebView2에서는 <a target="_blank">가 차단되므로 opener IPC 커맨드로 기본 브라우저를 연다.
+                  event.preventDefault();
+                  void loggedInvoke<void, { url: string }>("open_external_url", {
+                    url: job.detail_url,
+                  }).catch(() => {
+                    // 단위 테스트 등 Tauri 런타임 외부 환경에서는 기본 폴백 동작을 유지한다.
+                  });
+                }}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#4CE4FF] hover:text-[#7CEBFF] underline underline-offset-2"
               >
                 <span>공고 페이지 열기</span>

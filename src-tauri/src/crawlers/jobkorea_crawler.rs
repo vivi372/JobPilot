@@ -80,7 +80,11 @@ impl JobKoreaCrawler {
         let payload = build_jobkorea_form_payload(keyword)?;
 
         let html = execute_text_request(
-            self.client.post(&endpoint).form(&payload),
+            self.client
+                .post(&endpoint)
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header("Referer", "https://www.jobkorea.co.kr/Recruit/GI_List")
+                .form(&payload),
             &self.semaphore,
             "잡코리아",
             &resolved_trace_id,

@@ -14,8 +14,11 @@
       {
         "label": "main",
         "title": "JobPilot",
-        "width": 1200,
-        "height": 800
+        "width": 1360,
+        "height": 860,
+        "minWidth": 960,
+        "minHeight": 680,
+        "theme": "Dark"
       }
     ],
     "security": {

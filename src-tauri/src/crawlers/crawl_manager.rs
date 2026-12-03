@@ -281,6 +281,11 @@ impl CrawlManager {
                 Ok(detail) => {
                     target_jobs[idx].is_remote = detail.is_remote;
                     target_jobs[idx].tech_tags = detail.tech_tags;
+                    if let Some(count) = detail.applicants_count.filter(|c| *c > 0) {
+                        if target_jobs[idx].applicants_count <= 0 {
+                            target_jobs[idx].applicants_count = count;
+                        }
+                    }
                 }
                 Err(err) => {
                     tracing::error!(

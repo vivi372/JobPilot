@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::helpers::tech_stack_helper::canonicalize_tech_tag;
 use crate::models::{JobPosting, QueryCrawlResult, RankedJobCandidate};
 use crate::utils::error_util::{build_error_code, AppDomain, AppError, AppErrorResponse, UxTag};
 use crate::utils::trace_util;
@@ -192,10 +193,10 @@ impl RankingService {
         // 현재 배치 내 최고 RRF 점수를 기준으로 0~70점 구간 상대 스케일링을 수행합니다.
         let max_rrf = jobs.iter().map(|job| job.rrf_score).fold(0.0_f64, f64::max);
 
-        // 대소문자 및 앞뒤 공백 차이로 기술 스택 일치가 누락되지 않도록 프로필 태그를 소문자 집합으로 정규화합니다.
+        // 대소문자·공백·별칭(`.js`, `Spring Boot`↔`Spring`, `K8s`↔`Kubernetes` 등)을 표준 키로 정규화합니다.
         let profile_tags_set: HashSet<String> = profile_tech_tags
             .iter()
-            .map(|tag| tag.trim().to_lowercase())
+            .map(|tag| canonicalize_tech_tag(tag))
             .filter(|tag| !tag.is_empty())
             .collect();
 
@@ -226,11 +227,11 @@ impl RankingService {
                 _ => 0.0_f64,
             };
 
-            // 3) 기술 스택 일치 가산점 (대소문자 무관 중복 제거 교집합당 +5점, 최대 3개 = +15점)
+            // 3) 기술 스택 일치 가산점 (별칭 정규화 기준 중복 제거 교집합당 +5점, 최대 3개 = +15점)
             let job_tags_set: HashSet<String> = job
                 .tech_tags
                 .iter()
-                .map(|tag| tag.trim().to_lowercase())
+                .map(|tag| canonicalize_tech_tag(tag))
                 .filter(|tag| !tag.is_empty())
                 .collect();
             let overlap_count = job_tags_set.intersection(&profile_tags_set).count();

@@ -131,30 +131,18 @@ impl LlmService {
     /// - 에러: 없음
     pub fn build_gemini_request(&self, request: &GenerateKeywordsRequest) -> GeminiRequest {
         let profile_name = request.profile_name.trim();
-        let cleaned_tags: Vec<&str> = request
-            .tech_tags
-            .iter()
-            .map(|tag| tag.trim())
-            .filter(|tag| !tag.is_empty())
-            .collect();
-        let joined_tech_tags = if cleaned_tags.is_empty() {
-            "None".to_string()
-        } else {
-            cleaned_tags.join(", ")
-        };
 
         let prompt_text = format!(
             "You are an expert tech recruiter and job search assistant for Korean job portals (Saramin, JobKorea, Incruit).\n\
-Given a candidate's job title and technical stack, generate 3 to 5 highly relevant search queries that recruiters and companies in Korea actually use in job postings.\n\
+Given a candidate's target job title, generate 3 to 5 highly relevant search queries that recruiters and companies in Korea actually use in job postings.\n\
 \n\
 Rules:\n\
-1. Return ONLY a valid JSON array of 3 to 5 strings (e.g. [\"백엔드\", \"서버 개발\", \"Backend\", \"Rust\"]).\n\
-2. Combine Korean terms (e.g. \"백엔드 개발자\", \"서버 개발\") and English technical terms (e.g. \"Backend\", \"Rust\").\n\
-3. Avoid overly narrow composite sentences. Keep each keyword concise (1-3 words).\n\
+1. Return ONLY a valid JSON array of 3 to 5 strings (e.g. [\"풀스택 개발자\", \"풀스택\", \"Fullstack\", \"웹 개발자\"]).\n\
+2. Combine Korean job title variations and English job title terms.\n\
+3. Do not over-specialize to narrow tech-stack-only queries; keep each keyword concise (1-3 words) and centered on the job title.\n\
 4. Do not include markdown formatting (like ```json), commentary, or extra text.\n\
 \n\
-Target Job Title: {profile_name}\n\
-Tech Stack: {joined_tech_tags}"
+Target Job Title: {profile_name}"
         );
 
         GeminiRequest {
@@ -847,7 +835,7 @@ mod tests {
                 .as_str()
                 .expect("프롬프트 텍스트가 존재해야 합니다");
             assert!(prompt_text.contains("Target Job Title: 백엔드 개발자"));
-            assert!(prompt_text.contains("Tech Stack: Rust, Axum"));
+            assert!(!prompt_text.contains("Tech Stack:"));
         }
     }
 
