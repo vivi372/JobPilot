@@ -1,5 +1,17 @@
 /**
- * 도메인 헬퍼 계층 자리표시자 모듈.
- * - 특정 도메인(에러 UX 분기, 공고 상태 매핑 등)에 종속된 재사용 헬퍼 함수가 배치될 예정이다.
+ * 도메인 헬퍼 계층 통합 배럴 재내보내기 모듈.
+ * - 공고 표시·포맷팅·안전성 검증 순수 헬퍼 함수를 외부 컴포넌트에 노출한다.
  */
-export {};
+export {
+  evaluateBlacklistSafety,
+  formatDeadlineDisplay,
+  getDisplayRrfScore,
+  getMappedResumeTitle,
+  getPlatformBadgeClass,
+  getRemoteWorkLabel,
+  getRrfBadgeStyleClass,
+  isSafeHttpUrl,
+  PLATFORM_FILTER_OPTIONS,
+  PLATFORM_LABELS,
+  SORT_OPTIONS,
+} from "./jobDisplay";

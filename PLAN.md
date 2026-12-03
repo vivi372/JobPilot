@@ -26,10 +26,11 @@
 ### Phase 4: 연동 & 프론트엔드 데이터 바인딩
 - [x] **Task 07**: Axum 로컬 세션 서버 & Tampermonkey 브라우저 연동 스크립트
 - [x] **Task 08**: 프론트엔드 데이터 통신 계층 (Tauri IPC 훅 & Zustand 스토어)
+- [x] **Task 09**: 단일 TSX 퍼블리싱 모듈화 분해 및 Zustand 스토어 UI 바인딩
 
 ---
 
-## 3. 단위 태스크 로드맵 요약 (총 8개 단위)
+## 3. 단위 태스크 로드맵 요약 (총 9개 단위)
 
 ```text
 [Phase 1: DB & 기반 인프라]
@@ -47,6 +48,7 @@
 [Phase 4: 연동 & 프론트엔드 데이터 바인딩]
   Task 07: Axum 로컬 세션 서버 & Tampermonkey 브라우저 연동 스크립트
   Task 08: 프론트엔드 데이터 통신 계층 (Tauri IPC 훅 & Zustand 스토어)
+  Task 09: 단일 TSX 퍼블리싱 모듈화 분해 및 Zustand 스토어 UI 바인딩
 ```
 
 ---
@@ -121,3 +123,16 @@
   - `src/store/`: 공고 리스트, 프로필, 필터 상태 관리 Zustand 스토어.
   - `src/hooks/`: `useJobPostings`, `useJobProfiles`, `useTauriEvent` 커스텀 훅.
 - **완료 기준**: `pnpm build` 통과 및 IPC 더미 호출 정상 바인딩 확인 (UI 마크업 없음).
+
+### 🔹 Task 09. 단일 TSX 퍼블리싱 모듈화 분해 및 Zustand 스토어 UI 바인딩 ⭐️ [신규]
+- **작업 목적**: 단일 파일로 전달된 모놀리식 `.tsx` 퍼블리싱 마크업을 단일 책임 원칙(SRP)에 따라 도메인별 리액트 컴포넌트로 분해하고, Task 08에서 구축된 Zustand 스토어 및 커스텀 훅과 실제 데이터 바인딩을 완료함.
+- **구현 대상**:
+  - **컴포넌트 분해 (`src/components/`)**:
+    - `layout/Header.tsx`: 상단 로고, 프로필별 직무 탭(카운트 뱃지), 플랫폼 필터 토글 칩, 정렬 드롭다운, [수집 시작/새로고침] 버튼, 설정 버튼.
+    - `jobs/JobCard.tsx` & `JobAccordion.tsx`: 접힘 뷰(RRF 매칭 점수 뱃지, 회사명, 제목, 재택 칩, 지원자 수, [공고 열기 & 지원], [패스]) 및 펼침 뷰(본문 요건 요약, 매핑 이력서 변경 드롭다운, 포트폴리오 링크 복사).
+    - `settings/SettingsDrawer.tsx`: 우측 슬라이드 드로어 (직무 프로필 등록, LLM 다중 검색어 태그 칩 및 `[AI 검색어 추천]` 연동, Gemini API Key 마스킹 입력 및 연결 테스트, 블랙리스트 관리).
+  - **상태 및 이벤트 바인딩**:
+    - 하드코딩된 mock/더미 배열을 전면 제거하고 `useJobStore`, `useProfileStore`, `useSettingsStore` 실제 상태로 교체.
+    - `job-status-changed` 수신 시 해당 공고 카드가 즉시 `[지원 완료 ✔]`(반투명) 상태로 전환되는 시각 렌더링 검증.
+    - 로딩(Loading Skeleton), 빈 목록(Empty), 통신 에러(Error Toast) 처리.
+- **완료 기준**: `pnpm build` 및 `pnpm lint` 통과, 컴포넌트별 계층 분리 무결성, 실제 백엔드 데이터와의 렌더링 정상 연동 확인.

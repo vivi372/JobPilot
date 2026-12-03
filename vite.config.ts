@@ -1,10 +1,11 @@
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 
-// Tauri v2 데스크톱 앱과 연동하기 위한 Vite 개발 서버 및 경로 별칭 설정
+// Tauri v2 데스크톱 앱과 연동하기 위한 Vite 개발 서버, Tailwind CSS v4 및 경로 별칭 설정
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   // Tauri CLI 로그가 가려지지 않도록 콘솔 화면 지우기를 비활성화한다.
   clearScreen: false,
   server: {
