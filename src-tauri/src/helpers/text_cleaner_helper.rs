@@ -2,10 +2,17 @@
 
 use std::sync::OnceLock;
 
+use chrono::{Datelike, Duration, Local, NaiveDate};
 use regex::Regex;
 
 /// 지원자 수 문자열에서 숫자를 추출하기 위한 정적 정규식 캐시.
 static APPLICANTS_REGEX: OnceLock<Regex> = OnceLock::new();
+/// 연도 포함 날짜(`YYYY-MM-DD`, `YYYY.MM.DD`, `YYYY/MM/DD`) 추출 정규식 캐시.
+static FULL_DATE_REGEX: OnceLock<Regex> = OnceLock::new();
+/// 월/일만 포함된 날짜(`~ 12/29(화)`, `12.04`) 추출 정규식 캐시.
+static MONTH_DAY_REGEX: OnceLock<Regex> = OnceLock::new();
+/// `D-3`, `D-DAY` 상대 일수 추출 정규식 캐시.
+static D_DAY_REGEX: OnceLock<Regex> = OnceLock::new();
 
 /// HTML 태그 잔여물과 줄바꿈·탭·연속 공백을 정제하여 단일 공백 기반 문자열로 반환합니다.
 ///
@@ -53,14 +60,86 @@ pub fn normalize_optional_text(raw: Option<&str>) -> Option<String> {
 /// - 반환값: 유효한 마감일 텍스트이면 `Some(String)`, 상시/채용시/누락이면 `None`
 /// - 에러: 없음
 pub fn normalize_deadline(raw: Option<&str>) -> Option<String> {
+    normalize_deadline_with_base(raw, Local::now().date_naive())
+}
+
+/// 기준 날짜(`base_date`)를 바탕으로 다양한 채용 사이트 마감일 표기를 `YYYY-MM-DD` 절대 날짜로 정규화합니다.
+///
+/// - 목적: `"오늘 마감"`, `"내일 마감"`, `"D-3"`, `"~ 12/29(화)"` 등 상대·약식 표기를 DB 저장 시점에 절대 날짜(`YYYY-MM-DD`)로 확정하여,
+///   며칠 뒤 조회 시에도 프론트엔드 `formatDeadlineDisplay`가 오늘 날짜 기준으로 정확한 D-Day/마감 여부를 계산하도록 보장합니다.
+/// - 입력/인자: `raw` - 원시 마감일 문자열, `base_date` - 크롤링 시점 기준 로컬 날짜
+/// - 반환값: 상시/채용시/공백이면 `None`, 날짜 변환 가능 시 `Some("YYYY-MM-DD")`, 미상 형식이면 정제된 원문
+/// - 에러: 없음
+pub fn normalize_deadline_with_base(raw: Option<&str>, base_date: NaiveDate) -> Option<String> {
     let text = normalize_optional_text(raw)?;
     let compact = text.replace(' ', "");
     if matches!(
         compact.as_str(),
-        "채용시" | "채용시마감" | "상시" | "상시채용" | "상시모집" | "-"
+        "채용시" | "채용시마감" | "상시" | "상시채용" | "상시모집" | "수시채용" | "-"
     ) {
         return None;
     }
+
+    let upper_compact = compact.to_uppercase();
+    if compact.contains("오늘마감")
+        || compact.contains("금일마감")
+        || upper_compact == "D-DAY"
+        || upper_compact == "D-0"
+    {
+        return Some(base_date.format("%Y-%m-%d").to_string());
+    }
+    if compact.contains("내일마감") {
+        return Some((base_date + Duration::days(1)).format("%Y-%m-%d").to_string());
+    }
+    if compact.contains("모레마감") {
+        return Some((base_date + Duration::days(2)).format("%Y-%m-%d").to_string());
+    }
+
+    // 1) "YYYY-MM-DD", "YYYY.MM.DD", "YYYY/MM/DD" 우선 파싱
+    let full_re = FULL_DATE_REGEX.get_or_init(|| {
+        Regex::new(r"(\d{4})[-./](\d{1,2})[-./](\d{1,2})")
+            .expect("연도 포함 날짜 정규식 컴파일에 실패했습니다")
+    });
+    if let Some(caps) = full_re.captures(&text) {
+        if let (Ok(y), Ok(m), Ok(d)) = (
+            caps[1].parse::<i32>(),
+            caps[2].parse::<u32>(),
+            caps[3].parse::<u32>(),
+        ) {
+            if let Some(date) = NaiveDate::from_ymd_opt(y, m, d) {
+                return Some(date.format("%Y-%m-%d").to_string());
+            }
+        }
+    }
+
+    // 2) "D-3", "D-7 (12/10)" 형태 파싱
+    let d_day_re = D_DAY_REGEX.get_or_init(|| {
+        Regex::new(r"(?i)\bD-(\d+)\b").expect("D-Day 정규식 컴파일에 실패했습니다")
+    });
+    if let Some(caps) = d_day_re.captures(&text) {
+        if let Ok(days) = caps[1].parse::<i64>() {
+            return Some((base_date + Duration::days(days)).format("%Y-%m-%d").to_string());
+        }
+    }
+
+    // 3) "~ 12/29(화)", "01.15(수)" 등 월/일 표기 파싱 (연말->연초 넘김 보정 포함)
+    let md_re = MONTH_DAY_REGEX.get_or_init(|| {
+        Regex::new(r"(\d{1,2})[./](\d{1,2})").expect("월/일 정규식 컴파일에 실패했습니다")
+    });
+    if let Some(caps) = md_re.captures(&text) {
+        if let (Ok(m), Ok(d)) = (caps[1].parse::<u32>(), caps[2].parse::<u32>()) {
+            let mut inferred_year = base_date.year();
+            if base_date.month() >= 11 && m <= 2 {
+                inferred_year += 1;
+            } else if base_date.month() <= 2 && m >= 11 {
+                inferred_year -= 1;
+            }
+            if let Some(date) = NaiveDate::from_ymd_opt(inferred_year, m, d) {
+                return Some(date.format("%Y-%m-%d").to_string());
+            }
+        }
+    }
+
     Some(text)
 }
 
@@ -103,14 +182,32 @@ mod tests {
     /// 마감일 경계값("채용시 마감", "상시", 누락)이 `None`으로 안전 처리되는지 검증합니다.
     #[test]
     fn normalize_deadline_handles_open_ended_and_missing_values() {
-        assert_eq!(normalize_deadline(None), None);
-        assert_eq!(normalize_deadline(Some("   ")), None);
-        assert_eq!(normalize_deadline(Some("채용시 마감")), None);
-        assert_eq!(normalize_deadline(Some("상시")), None);
-        assert_eq!(normalize_deadline(Some("상시채용")), None);
+        let base = NaiveDate::from_ymd_opt(2026, 12, 4).expect("유효한 기준 날짜");
+        assert_eq!(normalize_deadline_with_base(None, base), None);
+        assert_eq!(normalize_deadline_with_base(Some("   "), base), None);
+        assert_eq!(normalize_deadline_with_base(Some("채용시 마감"), base), None);
+        assert_eq!(normalize_deadline_with_base(Some("상시"), base), None);
+        assert_eq!(normalize_deadline_with_base(Some("상시채용"), base), None);
+
         assert_eq!(
-            normalize_deadline(Some("  ~ 12/29(화) \n ")),
-            Some("~ 12/29(화)".to_string())
+            normalize_deadline_with_base(Some("오늘 마감"), base),
+            Some("2026-12-04".to_string())
+        );
+        assert_eq!(
+            normalize_deadline_with_base(Some("내일 마감"), base),
+            Some("2026-12-05".to_string())
+        );
+        assert_eq!(
+            normalize_deadline_with_base(Some("D-3"), base),
+            Some("2026-12-07".to_string())
+        );
+        assert_eq!(
+            normalize_deadline_with_base(Some("  ~ 12/29(화) \n "), base),
+            Some("2026-12-29".to_string())
+        );
+        assert_eq!(
+            normalize_deadline_with_base(Some("~ 01/15(금)"), base),
+            Some("2027-01-15".to_string())
         );
     }
 
