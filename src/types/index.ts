@@ -43,6 +43,7 @@ export type {
 } from "./profile";
 export type {
   AppSettings,
+  RecommendBlacklistParams,
   SaveSettingsParams,
   SettingsStore,
   SettingsStoreActions,

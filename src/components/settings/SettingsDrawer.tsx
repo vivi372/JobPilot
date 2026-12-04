@@ -32,10 +32,16 @@ export interface SettingsDrawerProps {
   ) => Promise<string[]>;
   /** 현재 앱 전역 설정 객체 (초기 로드 전 null) */
   settings: AppSettings | null;
+  /** LLM이 추천한 기피 키워드 후보 목록 */
+  recommendedBlacklist?: string[];
+  /** AI 기피 키워드 추천 진행 중 여부 */
+  isRecommendingBlacklist?: boolean;
   /** 전역 설정 저장 진행 중 여부 */
   isSavingSettings: boolean;
   /** 전역 설정 저장 콜백 */
   onSaveSettings: (newSettings: AppSettings) => Promise<void>;
+  /** AI 기피 키워드 추천 요청 콜백 */
+  onRecommendBlacklist?: (profileNames: string[]) => Promise<string[]>;
 }
 
 /**
@@ -55,8 +61,11 @@ export function SettingsDrawer({
   onSaveProfile,
   onGenerateKeywords,
   settings,
+  recommendedBlacklist = [],
+  isRecommendingBlacklist = false,
   isSavingSettings,
   onSaveSettings,
+  onRecommendBlacklist,
 }: SettingsDrawerProps) {
   const [activeTab, setActiveTab] = useState<"profiles" | "system">("profiles");
 
@@ -150,8 +159,12 @@ export function SettingsDrawer({
           ) : (
             <SystemSettingsTab
               settings={settings}
+              profileNames={profiles.map((p) => p.profile_name)}
+              recommendedBlacklist={recommendedBlacklist}
+              isRecommendingBlacklist={isRecommendingBlacklist}
               isSavingSettings={isSavingSettings}
               onSaveSettings={onSaveSettings}
+              onRecommendBlacklist={onRecommendBlacklist}
             />
           )}
         </div>

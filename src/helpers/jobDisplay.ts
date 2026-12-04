@@ -33,7 +33,7 @@ export const PLATFORM_LABELS: Record<JobPlatform, string> = {
 };
 
 /**
- * 상단 정렬 드롭다운에서 제공하는 5가지 공고 정렬 기준 옵션 목록.
+ * 상단 정렬 드롭다운에서 제공하는 4가지 공고 정렬 기준 옵션 목록.
  */
 export const SORT_OPTIONS: readonly {
   value: JobSortOrder;
@@ -42,7 +42,6 @@ export const SORT_OPTIONS: readonly {
   { value: "RRF_DESC", label: "RRF 앙상블 점수순 (기본)" },
   { value: "MATCH_SCORE_DESC", label: "기술 매칭 점수순" },
   { value: "CREATED_AT_DESC", label: "최신순" },
-  { value: "APPLICANTS_ASC", label: "지원자 적은순" },
   { value: "DEADLINE_ASC", label: "마감 임박순" },
 ];
 

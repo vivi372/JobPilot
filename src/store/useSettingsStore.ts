@@ -1,6 +1,11 @@
 import { create } from "zustand";
 import { extractErrorMessage, loggedInvoke } from "../services/tauri-client";
-import type { AppSettings, SaveSettingsParams, SettingsStore } from "../types";
+import type {
+  AppSettings,
+  RecommendBlacklistParams,
+  SaveSettingsParams,
+  SettingsStore,
+} from "../types";
 
 /**
  * Gemini API 키, 블랙리스트 키워드, 선호 근무 지역 등 앱 전역 설정을 관리하는 Zustand 전역 스토어.
@@ -10,6 +15,8 @@ import type { AppSettings, SaveSettingsParams, SettingsStore } from "../types";
  */
 export const useSettingsStore = create<SettingsStore>()((set) => ({
   settings: null,
+  recommendedBlacklist: [],
+  isRecommendingBlacklist: false,
   isSaving: false,
   isLoading: false,
   error: null,
@@ -50,6 +57,35 @@ export const useSettingsStore = create<SettingsStore>()((set) => ({
       set({
         error: extractErrorMessage(err, "전역 설정 저장에 실패했습니다."),
         isSaving: false,
+      });
+      throw err;
+    }
+  },
+
+  /**
+   * 등록된 직무 프로필 이름 목록을 기반으로 LLM 기피 키워드(5~7개)를 추천받아 `recommendedBlacklist`에 저장한다.
+   *
+   * - 에러: 실패 시 `error` 상태에 메시지를 기록하고 `isRecommendingBlacklist`를 해제한 뒤 예외를 재전파한다.
+   */
+  recommendBlacklist: async (profileNames: string[]): Promise<string[]> => {
+    set({ isRecommendingBlacklist: true, error: null });
+
+    try {
+      const keywords = await loggedInvoke<string[], RecommendBlacklistParams>(
+        "recommend_blacklist_keywords",
+        {
+          profile_names: profileNames,
+        },
+      );
+      set({ recommendedBlacklist: keywords, isRecommendingBlacklist: false });
+      return keywords;
+    } catch (err: unknown) {
+      set({
+        error: extractErrorMessage(
+          err,
+          "AI 기피 키워드 추천 요청에 실패했습니다.",
+        ),
+        isRecommendingBlacklist: false,
       });
       throw err;
     }

@@ -231,23 +231,48 @@ export function ProfileSettingsTab({
   };
 
   /**
-   * 주력 기술 스택 칩을 중복 없이 추가한다.
+   * 쉼표(`,`), 슬래시(`/`), 줄바꿈(`\n`), 탭(`\t`)으로 구분된 기술 스택 문자열을 개별 태그 배열로 분할 정제한다.
    */
-  const handleAddTechTag = () => {
-    const trimmed = newTechTagInput.trim();
-    if (!trimmed) {
+  const parseBulkTechTags = (raw: string): string[] =>
+    raw
+      .split(/[,/\n\t]+/)
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0);
+
+  /**
+   * 분할된 기술 스택 목록을 기존 `tech_tags`와 대소문자 무시 중복 제거 후 일괄 병합한다.
+   */
+  const appendTechTags = (candidates: string[]) => {
+    if (candidates.length === 0) {
       return;
     }
 
     setDraft((prev) => {
-      const exists = prev.tech_tags.some(
-        (tag) => tag.toLowerCase() === trimmed.toLowerCase(),
-      );
-      if (exists) {
-        return prev;
+      const existingLower = new Set(prev.tech_tags.map((tag) => tag.toLowerCase()));
+      const nextTags = [...prev.tech_tags];
+
+      for (const candidate of candidates) {
+        const lower = candidate.toLowerCase();
+        if (!existingLower.has(lower)) {
+          existingLower.add(lower);
+          nextTags.push(candidate);
+        }
       }
-      return { ...prev, tech_tags: [...prev.tech_tags, trimmed] };
+
+      return { ...prev, tech_tags: nextTags };
     });
+  };
+
+  /**
+   * 주력 기술 스택 칩을 중복 없이 추가한다. (쉼표 등으로 여러 개 입력 시 일괄 분할 추가)
+   */
+  const handleAddTechTag = () => {
+    const parsed = parseBulkTechTags(newTechTagInput);
+    if (parsed.length === 0) {
+      return;
+    }
+
+    appendTechTags(parsed);
     setNewTechTagInput("");
   };
 
@@ -669,9 +694,19 @@ export function ProfileSettingsTab({
             <input
               id="jp-tech-tag-input"
               type="text"
-              placeholder="기술 스택 추가 (예: GraphQL, TypeScript)"
+              placeholder="예: React, TypeScript, Node.js (쉼표로 구분하여 일괄 붙여넣기 가능)"
               value={newTechTagInput}
               onChange={(e) => setNewTechTagInput(e.target.value)}
+              onPaste={(e) => {
+                // 쉼표/줄바꿈/탭/슬래시가 포함된 문자열 붙여넣기 시 즉시 여러 칩으로 일괄 분할 등록한다.
+                const pastedText = e.clipboardData.getData("text");
+                if (/[,/\n\t]/.test(pastedText)) {
+                  e.preventDefault();
+                  const parsed = parseBulkTechTags(pastedText);
+                  appendTechTags(parsed);
+                  setNewTechTagInput("");
+                }
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();

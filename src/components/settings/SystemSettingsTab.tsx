@@ -6,8 +6,11 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Loader2,
   MapPin,
+  Plus,
   ShieldCheck,
+  Wand2,
   X,
 } from "lucide-react";
 import { extractErrorMessage } from "../../services/tauri-client";
@@ -19,10 +22,18 @@ import type { AppSettings } from "../../types";
 export interface SystemSettingsTabProps {
   /** 백엔드에서 조회한 현재 앱 전역 설정 객체 (초기 로드 전 null) */
   settings: AppSettings | null;
+  /** 등록된 직무 프로필 이름 목록 (AI 기피어 추천 프롬프트용) */
+  profileNames?: string[];
+  /** LLM이 추천한 기피 키워드 후보 목록 */
+  recommendedBlacklist?: string[];
+  /** AI 기피 키워드 추천 요청 진행 중 여부 */
+  isRecommendingBlacklist?: boolean;
   /** 전역 설정 저장 IPC 진행 중 여부 */
   isSavingSettings: boolean;
   /** 수정된 전역 설정을 백엔드에 저장하는 비동기 콜백 */
   onSaveSettings: (newSettings: AppSettings) => Promise<void>;
+  /** 직무명 목록 기반 AI 기피 키워드 추천 요청 콜백 */
+  onRecommendBlacklist?: (profileNames: string[]) => Promise<string[]>;
 }
 
 /**
@@ -45,8 +56,12 @@ function isValidGeminiKeyFormat(rawKey: string): boolean {
  */
 export function SystemSettingsTab({
   settings,
+  profileNames = [],
+  recommendedBlacklist = [],
+  isRecommendingBlacklist = false,
   isSavingSettings,
   onSaveSettings,
+  onRecommendBlacklist,
 }: SystemSettingsTabProps) {
   const [geminiApiKey, setGeminiApiKey] = useState(
     () => settings?.gemini_api_key ?? "",
@@ -140,6 +155,47 @@ export function SystemSettingsTab({
     );
     setNewBlacklistWord("");
   };
+
+  /**
+   * AI 추천 기피 키워드 칩 클릭 시 중복 없이 블랙리스트 목록에 추가한다.
+   */
+  const handleAddRecommendedBlacklist = (keyword: string) => {
+    const trimmed = keyword.trim();
+    if (!trimmed) {
+      return;
+    }
+    setBlacklistKeywords((prev) =>
+      prev.includes(trimmed) ? prev : [...prev, trimmed],
+    );
+  };
+
+  /**
+   * `[AI 기피어 추천]` 버튼 클릭 시 등록된 직무 프로필 이름을 기반으로 LLM 추천을 요청한다.
+   */
+  const handleRecommendBlacklist = async () => {
+    if (!onRecommendBlacklist || isRecommendingBlacklist || isSavingSettings) {
+      return;
+    }
+    setSaveFeedback(null);
+    try {
+      await onRecommendBlacklist(profileNames);
+    } catch (err: unknown) {
+      if (!isMountedRef.current) {
+        return;
+      }
+      setSaveFeedback({
+        type: "error",
+        message: extractErrorMessage(
+          err,
+          "AI 기피 키워드 추천 요청에 실패했습니다.",
+        ),
+      });
+    }
+  };
+
+  const unmergedRecommendedBlacklist = recommendedBlacklist.filter(
+    (kw) => kw.trim() && !blacklistKeywords.includes(kw.trim()),
+  );
 
   /**
    * 기피 키워드 블랙리스트 칩을 삭제한다.
@@ -308,13 +364,34 @@ export function SystemSettingsTab({
 
       {/* 2. 기피 키워드 블랙리스트 관리 카드 */}
       <div className="p-4 rounded-2xl bg-[#101C31] border border-[#1C3050] space-y-2.5">
-        <label
-          htmlFor="jp-blacklist-input"
-          className="flex items-center gap-1.5 text-xs font-bold text-white"
-        >
-          <ShieldCheck className="w-3.5 h-3.5 text-rose-400" />
-          <span>기피 키워드 블랙리스트</span>
-        </label>
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor="jp-blacklist-input"
+            className="flex items-center gap-1.5 text-xs font-bold text-white"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-rose-400" />
+            <span>기피 키워드 블랙리스트</span>
+          </label>
+          {onRecommendBlacklist && (
+            <button
+              type="button"
+              onClick={() => {
+                void handleRecommendBlacklist();
+              }}
+              disabled={isRecommendingBlacklist || isSavingSettings}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#00D2FF]/15 hover:bg-[#00D2FF]/25 border border-[#00D2FF]/40 text-[#5CE4FF] text-[11px] font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isRecommendingBlacklist ? (
+                <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+              ) : (
+                <Wand2 className="w-3 h-3" aria-hidden="true" />
+              )}
+              <span>
+                {isRecommendingBlacklist ? "추천 중..." : "AI 기피어 추천"}
+              </span>
+            </button>
+          )}
+        </div>
         <p className="text-[11px] text-[#7D97BA]">
           국비, KDT, 부트캠프, 파견 등 기피 키워드가 포함된 공고를 1차 필터링하거나 카드 상세에서 경고 표시합니다.
         </p>
@@ -367,6 +444,28 @@ export function SystemSettingsTab({
             추가
           </button>
         </div>
+
+        {/* AI 기피 키워드 추천 칩 목록 */}
+        {unmergedRecommendedBlacklist.length > 0 && (
+          <div className="pt-2 border-t border-[#1A2D4B] space-y-1.5">
+            <span className="block text-[11px] font-semibold text-[#7D97BA]">
+              AI 추천 기피어 (클릭하여 추가)
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {unmergedRecommendedBlacklist.map((keyword) => (
+                <button
+                  key={keyword}
+                  type="button"
+                  onClick={() => handleAddRecommendedBlacklist(keyword)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#0A1426] hover:bg-rose-500/15 text-[#8EA7CA] hover:text-rose-200 border border-[#1F3558] hover:border-rose-400/40 text-xs font-medium transition-colors"
+                >
+                  <Plus className="w-3 h-3" aria-hidden="true" />
+                  <span>{keyword}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 3. 선호 근무 지역 설정 카드 */}

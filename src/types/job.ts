@@ -28,14 +28,12 @@ export type JobStatusType = "ALL" | "NEW" | "VIEWED" | "APPLIED" | "PASS";
  * - `RRF_DESC`: RRF 앙상블 점수 높은 순 (기본값)
  * - `MATCH_SCORE_DESC`: 기술 스택 매칭 점수 높은 순
  * - `CREATED_AT_DESC`: 최신 수집순
- * - `APPLICANTS_ASC`: 지원자 수 적은 순
  * - `DEADLINE_ASC`: 접수 마감일 임박 순
  */
 export type JobSortOrder =
   | "RRF_DESC"
   | "MATCH_SCORE_DESC"
   | "CREATED_AT_DESC"
-  | "APPLICANTS_ASC"
   | "DEADLINE_ASC";
 
 /**

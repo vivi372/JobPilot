@@ -23,11 +23,23 @@ export interface SaveSettingsParams {
 }
 
 /**
+ * `recommend_blacklist_keywords` IPC 커맨드 호출 시 전달하는 LLM 기피 키워드 추천 파라미터 인터페이스.
+ */
+export interface RecommendBlacklistParams {
+  /** 등록된 사용자 직무 프로필 이름 목록 */
+  profile_names: string[];
+}
+
+/**
  * 전역 설정 관리 Zustand 스토어(`useSettingsStore`)의 상태 필드 인터페이스.
  */
 export interface SettingsStoreState {
   /** 현재 로드된 앱 전역 설정 객체 (초기 로드 전에는 null) */
   settings: AppSettings | null;
+  /** Gemini LLM이 추천한 기피 키워드 후보 목록 */
+  recommendedBlacklist: string[];
+  /** AI 기피 키워드 추천 IPC 요청 진행 중 여부 */
+  isRecommendingBlacklist: boolean;
   /** 전역 설정 저장 IPC 요청 진행 중 여부 */
   isSaving: boolean;
   /** 전역 설정 조회 IPC 요청 진행 중 여부 */
@@ -44,6 +56,8 @@ export interface SettingsStoreActions {
   fetchSettings: () => Promise<void>;
   /** 수정된 전역 설정을 백엔드에 저장하고 상태를 갱신한다. */
   saveSettings: (newSettings: AppSettings) => Promise<void>;
+  /** 직무 프로필 이름 목록을 기반으로 LLM 기피 키워드를 추천받는다. */
+  recommendBlacklist: (profileNames: string[]) => Promise<string[]>;
 }
 
 /**
@@ -57,6 +71,10 @@ export type SettingsStore = SettingsStoreState & SettingsStoreActions;
 export interface UseAppSettingsResult {
   /** 현재 로드된 앱 전역 설정 객체 */
   settings: AppSettings | null;
+  /** Gemini LLM이 추천한 기피 키워드 후보 목록 */
+  recommendedBlacklist: string[];
+  /** AI 기피 키워드 추천 진행 중 여부 */
+  isRecommendingBlacklist: boolean;
   /** 설정 저장 진행 중 여부 */
   isSaving: boolean;
   /** 설정 조회 진행 중 여부 */
@@ -67,4 +85,6 @@ export interface UseAppSettingsResult {
   fetchSettings: () => Promise<void>;
   /** 전역 설정을 저장하는 함수 */
   saveSettings: (newSettings: AppSettings) => Promise<void>;
+  /** 직무 프로필 이름 목록으로 LLM 기피 키워드를 추천받는 함수 */
+  recommendBlacklist: (profileNames: string[]) => Promise<string[]>;
 }

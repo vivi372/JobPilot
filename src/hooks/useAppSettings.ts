@@ -13,11 +13,20 @@ import type { UseAppSettingsResult } from "../types";
  */
 export function useAppSettings(autoFetch = true): UseAppSettingsResult {
   const settings = useSettingsStore((state) => state.settings);
+  const recommendedBlacklist = useSettingsStore(
+    (state) => state.recommendedBlacklist,
+  );
+  const isRecommendingBlacklist = useSettingsStore(
+    (state) => state.isRecommendingBlacklist,
+  );
   const isSaving = useSettingsStore((state) => state.isSaving);
   const isLoading = useSettingsStore((state) => state.isLoading);
   const error = useSettingsStore((state) => state.error);
   const fetchSettings = useSettingsStore((state) => state.fetchSettings);
   const saveSettings = useSettingsStore((state) => state.saveSettings);
+  const recommendBlacklist = useSettingsStore(
+    (state) => state.recommendBlacklist,
+  );
 
   const hasRequestedRef = useRef(false);
 
@@ -35,10 +44,13 @@ export function useAppSettings(autoFetch = true): UseAppSettingsResult {
 
   return {
     settings,
+    recommendedBlacklist,
+    isRecommendingBlacklist,
     isSaving,
     isLoading,
     error,
     fetchSettings,
     saveSettings,
+    recommendBlacklist,
   };
 }

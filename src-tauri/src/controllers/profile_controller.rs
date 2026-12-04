@@ -154,6 +154,24 @@ pub fn save_profile(
         .map_err(AppErrorResponse::from)
 }
 
+/// 등록된 직무 프로필 이름 목록을 기반으로 Gemini LLM에게 기피 키워드(5~7개) 추천을 요청하는 Tauri IPC 커맨드입니다.
+#[tauri::command(rename_all = "snake_case")]
+#[tracing::instrument(skip(db_pool, llm_service, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+pub async fn recommend_blacklist_keywords(
+    db_pool: tauri::State<'_, DbPool>,
+    llm_service: tauri::State<'_, LlmService>,
+    profile_names: Vec<String>,
+    trace_id: Option<String>,
+) -> Result<Vec<String>, AppErrorResponse> {
+    let resolved_trace_id = trace_util::resolve_trace_id(trace_id.as_deref());
+    tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+    llm_service
+        .recommend_blacklist_keywords(&db_pool, &profile_names, &resolved_trace_id)
+        .await
+        .map_err(AppErrorResponse::from)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};

@@ -67,6 +67,36 @@ pub struct LlmService {
 }
 
 #[allow(dead_code)] // Task 06 M3 컨트롤러 및 main.rs 연결 전 바이너리 크레이트 미참조 경로 허용
+/// Gemini `generateContent` 원시 응답 본문에서 마크다운 코드블록을 제거하고 `Vec<String>` 배열을 추출합니다.
+#[allow(clippy::result_large_err)]
+fn parse_gemini_string_array(body_text: &str, trace_id: &str) -> Result<Vec<String>, AppError> {
+    let gemini_response: GeminiResponse = serde_json::from_str(body_text).map_err(|err| {
+        parse_failed_error(
+            format!("Gemini API 응답 JSON 역직렬화에 실패했습니다: {err}"),
+            trace_id,
+        )
+    })?;
+
+    if let Some(api_error) = gemini_response.error {
+        return Err(map_gemini_error_payload(&api_error, trace_id));
+    }
+
+    let raw_candidate_text = extract_candidate_text(&gemini_response).ok_or_else(|| {
+        parse_failed_error(
+            "Gemini API 응답에 유효한 후보 텍스트(candidates.content.parts)가 없습니다.",
+            trace_id,
+        )
+    })?;
+
+    let stripped_json = strip_markdown_code_fence(&raw_candidate_text);
+    serde_json::from_str(stripped_json).map_err(|err| {
+        parse_failed_error(
+            format!("Gemini 응답 텍스트를 문자열 배열(Vec<String>)로 파싱하지 못했습니다: {err}"),
+            trace_id,
+        )
+    })
+}
+
 impl LlmService {
     /// 기본 운영 설정(`LlmConfig::default()`)으로 `LlmService`를 초기화합니다.
     ///
@@ -233,31 +263,7 @@ Target Job Title: {profile_name}"
             .await?;
 
         // 4단계: GeminiResponse 역직렬화, API 오류 객체 매핑, 마크다운 코드블록 방어 및 Vec<String> 파싱
-        let gemini_response: GeminiResponse = serde_json::from_str(&body_text).map_err(|err| {
-            parse_failed_error(
-                format!("Gemini API 응답 JSON 역직렬화에 실패했습니다: {err}"),
-                &resolved_trace_id,
-            )
-        })?;
-
-        if let Some(api_error) = gemini_response.error {
-            return Err(map_gemini_error_payload(&api_error, &resolved_trace_id));
-        }
-
-        let raw_candidate_text = extract_candidate_text(&gemini_response).ok_or_else(|| {
-            parse_failed_error(
-                "Gemini API 응답에 유효한 후보 텍스트(candidates.content.parts)가 없습니다.",
-                &resolved_trace_id,
-            )
-        })?;
-
-        let stripped_json = strip_markdown_code_fence(&raw_candidate_text);
-        let parsed_keywords: Vec<String> = serde_json::from_str(stripped_json).map_err(|err| {
-            parse_failed_error(
-                format!("Gemini 응답 텍스트를 문자열 배열(Vec<String>)로 파싱하지 못했습니다: {err}"),
-                &resolved_trace_id,
-            )
-        })?;
+        let parsed_keywords = parse_gemini_string_array(&body_text, &resolved_trace_id)?;
 
         // 5단계: 공백 제거, 대소문자 무시 중복 제거, 3개 미만 보충 및 5개 초과 절단
         Ok(normalize_and_bound_keywords(
@@ -265,6 +271,105 @@ Target Job Title: {profile_name}"
             trimmed_profile_name,
             &request.tech_tags,
         ))
+    }
+
+    /// 등록된 직무 프로필 이름을 기반으로 Gemini LLM에게 채용 공고 기피 키워드(5~7개) 추천을 요청합니다.
+    ///
+    /// - 목적: 학원 수강생 모집(국비/부트캠프), 단순 노무/데이터 라벨링, 파견/상주, 단순 OP 성격의 지뢰 공고 필터용 키워드를 추천합니다.
+    /// - 입력/인자: `db_pool` - API 키 조회용 DB 풀, `profile_names` - 사용자 직무 프로필명 슬라이스, `trace_id` - 분산 추적 식별자
+    /// - 반환값: 중복 제거 및 정제된 기피 키워드 목록(`Vec<String>`, 최대 7개)
+    /// - 에러: DB/네트워크/인증/한도/파싱 실패 시 표준 `AppError` 반환 (API 키 미설정 시 기본 폴백 키워드 반환)
+    #[allow(clippy::result_large_err)]
+    #[tracing::instrument(skip(self, db_pool), ret, err)]
+    pub async fn recommend_blacklist_keywords(
+        &self,
+        db_pool: &DbPool,
+        profile_names: &[String],
+        trace_id: &str,
+    ) -> Result<Vec<String>, AppError> {
+        let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
+        tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+        let cleaned_names: Vec<String> = profile_names
+            .iter()
+            .map(|name| name.trim().to_string())
+            .filter(|name| !name.is_empty())
+            .collect();
+        let joined_profiles = if cleaned_names.is_empty() {
+            "소프트웨어 개발자".to_string()
+        } else {
+            cleaned_names.join(", ")
+        };
+
+        let settings = SettingsRepository::get_settings(db_pool, &resolved_trace_id)?;
+        let api_key = match settings
+            .gemini_api_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|k| !k.is_empty())
+        {
+            Some(key) => key.to_string(),
+            None => {
+                let warn_code = build_error_code(AppDomain::Llm, UxTag::Warn, "API_KEY_MISSING");
+                tracing::warn!(
+                    code = %warn_code,
+                    trace_id = %resolved_trace_id,
+                    "Gemini API 키가 미설정되어 기본 기피 키워드 추천 목록으로 폴백합니다."
+                );
+                return Ok(vec![
+                    "국비".to_string(),
+                    "부트캠프".to_string(),
+                    "데이터라벨링".to_string(),
+                    "파견".to_string(),
+                    "상주".to_string(),
+                    "전산OP".to_string(),
+                ]);
+            }
+        };
+
+        let prompt_text = format!(
+            "사용자의 목표 직무는 다음과 같다: [{joined_profiles}]. \
+이 직무의 주니어/개발자가 채용 사이트에서 걸러야 할 학원 수강생 모집(국비/부트캠프), 단순 노무/데이터 라벨링, 파견/상주, 단순 OP 성격의 공고 제목/본문 기피 키워드 5~7개를 추천하라. \
+응답은 오직 JSON 문자열 배열 형태([\"단순유지보수\", \"전산OP\", ...])로만 출력하라."
+        );
+
+        let gemini_request = GeminiRequest {
+            contents: vec![GeminiContent {
+                parts: vec![GeminiPart { text: prompt_text }],
+            }],
+            generation_config: Some(GeminiGenerationConfig {
+                response_mime_type: "application/json".to_string(),
+                temperature: Some(0.3),
+            }),
+        };
+
+        let endpoint_url = self.build_endpoint_url();
+        let response_body = self
+            .send_generate_content_request(
+                &endpoint_url,
+                &api_key,
+                &gemini_request,
+                &resolved_trace_id,
+            )
+            .await?;
+
+        let raw_keywords = parse_gemini_string_array(&response_body, &resolved_trace_id)?;
+        let mut seen = HashSet::new();
+        let mut deduped = Vec::new();
+        for kw in raw_keywords {
+            let trimmed = kw.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if seen.insert(trimmed.to_lowercase()) {
+                deduped.push(trimmed.to_string());
+            }
+            if deduped.len() >= 7 {
+                break;
+            }
+        }
+
+        Ok(deduped)
     }
 
     /// 설정된 `base_url`과 `model`을 조합해 쿼리 시크릿이 없는 Gemini `generateContent` 엔드포인트 URL을 생성합니다.

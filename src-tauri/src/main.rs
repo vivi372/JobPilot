@@ -124,6 +124,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             controllers::health_check,
             controllers::profile_controller::generate_search_keywords,
+            controllers::profile_controller::recommend_blacklist_keywords,
             controllers::profile_controller::get_profiles,
             controllers::profile_controller::save_profile,
             controllers::settings_controller::get_settings,

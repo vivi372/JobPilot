@@ -4,7 +4,6 @@ import {
   Clock,
   ExternalLink,
   MapPin,
-  Users,
 } from "lucide-react";
 import type { JobPostingCard, JobProfile } from "../../types";
 import {
@@ -135,13 +134,6 @@ export function JobCard({
                 지원 세션 활성
               </span>
             )}
-          </div>
-
-          <div className="flex items-center gap-3 text-xs text-[#8AA4C7]">
-            <span className="jp-mono inline-flex items-center gap-1 font-medium text-slate-300">
-              <Users className="w-3.5 h-3.5 text-[#5D7A9E]" />
-              <span>{job.applicants_count}명 지원</span>
-            </span>
           </div>
         </div>
 

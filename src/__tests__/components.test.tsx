@@ -237,6 +237,10 @@ function setupMockIpc(
         return ["Rust 백엔드", "시스템 서버 개발", "분산처리 엔지니어"];
       }
 
+      case "recommend_blacklist_keywords": {
+        return ["단순유지보수", "전산OP", "데이터라벨링", "국비지원", "상주파견"];
+      }
+
       case "save_settings": {
         ctx.saveSettingsPayloads.push(args);
         return undefined;
@@ -335,7 +339,6 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
       "RRF_DESC",
       "MATCH_SCORE_DESC",
       "CREATED_AT_DESC",
-      "APPLICANTS_ASC",
       "DEADLINE_ASC",
     ]);
     fireEvent.click(sortButton);
@@ -376,7 +379,6 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
     const sortSequence: JobSortOrder[] = [
       "MATCH_SCORE_DESC",
       "CREATED_AT_DESC",
-      "APPLICANTS_ASC",
       "DEADLINE_ASC",
       "RRF_DESC",
     ];
@@ -816,5 +818,53 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
     expect(within(drawer).queryByText("두번째 키워드")).toBeNull();
     expect(within(drawer).getByText("새 키워드 B")).not.toBeNull();
     expect(within(drawer).getByText("새 키워드 C")).not.toBeNull();
+  });
+
+  it("Scenario 7 (Task 10): 공고 카드에서 지원자 수가 제거되고, 기술 스택 일괄 붙여넣기 및 AI 기피어 추천 칩 추가가 동작한다", async () => {
+    setupMockIpc();
+
+    const { container } = render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText("시니어 백엔드 엔지니어")).not.toBeNull();
+    });
+
+    // 1) 공고 카드에 '명 지원' 텍스트가 노출되지 않는다.
+    expect(container.textContent).not.toContain("명 지원");
+
+    // 2) 설정 드로어 열기 -> 기술 스택 입력란에 쉼표 구분 문자열 일괄 붙여넣기 검증
+    fireEvent.click(screen.getByRole("button", { name: "설정" }));
+    const drawer = screen.getByRole("dialog", { name: "JobPilot 환경 설정" });
+
+    const techInput = within(drawer).getByPlaceholderText(
+      /쉼표로 구분하여 일괄 붙여넣기 가능/,
+    );
+    fireEvent.paste(techInput, {
+      clipboardData: {
+        getData: () => "React, TypeScript, Next.js",
+      },
+    });
+
+    expect(within(drawer).getByText("React")).not.toBeNull();
+    expect(within(drawer).getByText("TypeScript")).not.toBeNull();
+    expect(within(drawer).getByText("Next.js")).not.toBeNull();
+
+    // 3) 시스템 설정 탭 -> [AI 기피어 추천] 클릭 후 추천 칩 클릭 시 블랙리스트에 추가된다.
+    fireEvent.click(within(drawer).getByRole("tab", { name: "시스템 설정" }));
+
+    fireEvent.click(
+      within(drawer).getByRole("button", { name: /AI 기피어 추천/ }),
+    );
+
+    await waitFor(() => {
+      expect(within(drawer).getByText("단순유지보수")).not.toBeNull();
+    });
+
+    fireEvent.click(
+      within(drawer).getByRole("button", { name: /단순유지보수/ }),
+    );
+    expect(
+      within(drawer).getByRole("button", { name: "단순유지보수 블랙리스트 삭제" }),
+    ).not.toBeNull();
   });
 });
