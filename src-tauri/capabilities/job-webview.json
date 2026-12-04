@@ -3,7 +3,7 @@
   "identifier": "job-webview",
   "description": "인앱 공고 지원 임베디드 웹뷰에서 지원 완료 이벤트(app://job-applied)만 방출할 수 있도록 제한한 권한",
   "webviews": [
-    "job-webview"
+    "job-webview*"
   ],
   "remote": {
     "urls": [

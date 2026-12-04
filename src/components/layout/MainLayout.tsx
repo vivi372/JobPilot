@@ -63,7 +63,11 @@ export function MainLayout({
   errorToast = null,
 }: MainLayoutProps) {
   return (
-    <div className="jp-root min-h-screen bg-[#060B14] text-slate-200 flex flex-col selection:bg-[#00D2FF]/25 selection:text-[#7CEBFF]">
+    <div
+      className={`jp-root bg-[#060B14] text-slate-200 flex flex-col selection:bg-[#00D2FF]/25 selection:text-[#7CEBFF] ${
+        fullBleed ? "h-screen overflow-hidden" : "min-h-screen"
+      }`}
+    >
       {/* Tauri 데스크톱 앱 상단 상태 스트립 */}
       <div className="h-8 bg-[#040810] border-b border-[#142238] px-4 flex items-center justify-between text-[11px] text-slate-400 select-none">
         <div className="flex items-center gap-2">

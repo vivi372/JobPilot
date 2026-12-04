@@ -217,7 +217,7 @@ pub async fn open_job_webview(
 
 /// 메인 창에 임베디드된 자식 웹뷰(`job-webview` 또는 `social-auth-webview`)의 위치·크기를 실시간 동기화합니다.
 #[tauri::command(rename_all = "snake_case")]
-pub fn update_webview_bounds(
+pub async fn update_webview_bounds(
     app_handle: tauri::AppHandle,
     label: String,
     bounds: WebviewBounds,
@@ -229,7 +229,7 @@ pub fn update_webview_bounds(
 
 /// 메인 창에 임베디드된 자식 웹뷰(`job-webview` 또는 `social-auth-webview`)를 닫습니다.
 #[tauri::command(rename_all = "snake_case")]
-pub fn close_webview(app_handle: tauri::AppHandle, label: String) -> Result<(), AppErrorResponse> {
+pub async fn close_webview(app_handle: tauri::AppHandle, label: String) -> Result<(), AppErrorResponse> {
     close_child_webview(&app_handle, label.trim());
     Ok(())
 }
@@ -282,16 +282,25 @@ pub fn open_external_url(
         ));
     }
 
-    app_handle
-        .opener()
-        .open_url(trimmed, None::<&str>)
-        .map_err(|err| {
-            AppErrorResponse::new(
-                AppDomain::System,
-                UxTag::Error,
-                "OPEN_BROWSER_FAILED",
-                format!("외부 브라우저 열기에 실패했습니다: {err}"),
-                &resolved_trace_id,
-            )
-        })
+    if let Err(err) = app_handle.opener().open_url(trimmed, None::<&str>) {
+        #[cfg(target_os = "windows")]
+        {
+            if std::process::Command::new("cmd")
+                .args(["/C", "start", "", trimmed])
+                .spawn()
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+        return Err(AppErrorResponse::new(
+            AppDomain::System,
+            UxTag::Error,
+            "OPEN_BROWSER_FAILED",
+            format!("외부 브라우저 열기에 실패했습니다: {err}"),
+            &resolved_trace_id,
+        ));
+    }
+
+    Ok(())
 }

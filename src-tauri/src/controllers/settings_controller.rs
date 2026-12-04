@@ -79,7 +79,7 @@ pub fn save_settings(
 /// 카카오 또는 네이버 사전 세션 연동용 인앱 오버레이 웹뷰(`social-auth-webview`)를 여는 Tauri IPC 커맨드입니다.
 #[tauri::command(rename_all = "snake_case")]
 #[tracing::instrument(skip(app_handle, db_pool, bounds, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
-pub fn open_social_auth_webview(
+pub async fn open_social_auth_webview(
     app_handle: tauri::AppHandle,
     db_pool: tauri::State<'_, DbPool>,
     provider: String,

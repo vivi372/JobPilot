@@ -245,6 +245,7 @@ export function JobAccordion({
                 onClick={(event) => {
                   // Tauri WebView2에서는 <a target="_blank">가 차단되므로 opener IPC 커맨드로 기본 브라우저를 연다.
                   event.preventDefault();
+                  event.stopPropagation();
                   void loggedInvoke<void, { url: string }>("open_external_url", {
                     url: job.detail_url,
                   }).catch(() => {

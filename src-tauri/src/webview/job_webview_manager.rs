@@ -1,13 +1,18 @@
 //! 채용 공고 열람 및 지원용 좌우 분할 인앱 임베디드 웹뷰(`job-webview`) 관리 모듈.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use tauri::Manager;
 
 use crate::utils::error_util::{AppDomain, AppErrorResponse, UxTag};
 use crate::webview::injection_script::build_injection_script;
-use crate::webview::{resolve_webview_profile_dir, WebviewBounds};
+use crate::webview::{close_child_webview, resolve_webview_profile_dir, WebviewBounds};
 
-/// 메인 창 우측 60% 스플릿 영역에 임베디드되는 공고 웹뷰의 고정 레이블.
+/// 메인 창 우측 60% 스플릿 영역에 임베디드되는 공고 웹뷰의 고정 접두사.
 pub const JOB_WEBVIEW_LABEL: &str = "job-webview";
+
+/// 비동기 WebView2 close() 경합을 방지하기 위한 단조 증가 레이블 시퀀스.
+static JOB_WEBVIEW_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// 공고 제목과 기업명을 기반으로 표시용 타이틀(`[JobPilot 지원] {company} - {title}`)을 생성합니다.
 pub fn build_job_webview_title(company_name: &str, title: &str) -> String {
@@ -69,17 +74,17 @@ pub fn open_job_webview_embedded(
         )
     })?;
 
-    // 다른 공고로 전환할 때 기존 자식 웹뷰를 닫고 새 공고용 initialization_script로 즉시 교체합니다.
-    if let Some(existing) = app_handle.get_webview(JOB_WEBVIEW_LABEL) {
-        let _ = existing.close();
-    }
+    // 기존 공고 웹뷰들을 닫고, 비동기 close() 경합 없이 고유 레이블로 새 자식 웹뷰를 생성합니다.
+    close_child_webview(app_handle, JOB_WEBVIEW_LABEL);
+    let seq = JOB_WEBVIEW_SEQ.fetch_add(1, Ordering::Relaxed);
+    let unique_label = format!("{JOB_WEBVIEW_LABEL}-{seq}");
 
     let profile_dir = resolve_webview_profile_dir(app_handle, trace_id)?;
     let init_script = build_injection_script(job_id, platform, resume_title, linked_social_provider);
     let (pos, size) = bounds.to_logical_rect();
 
     let builder = tauri::webview::WebviewBuilder::new(
-        JOB_WEBVIEW_LABEL,
+        unique_label,
         tauri::WebviewUrl::External(parsed_url),
     )
     .data_directory(profile_dir)

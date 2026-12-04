@@ -77,37 +77,40 @@ pub fn resolve_webview_profile_dir(
     Ok(profile_dir)
 }
 
-/// 메인 창(`main`)에 임베디드된 자식 웹뷰의 위치 및 크기를 실시간 동기화합니다.
+/// 메인 창(`main`)에 임베디드된 자식 웹뷰(접두사 일치 포함)의 위치 및 크기를 실시간 동기화합니다.
 pub fn update_child_webview_bounds(
     app_handle: &tauri::AppHandle,
-    label: &str,
+    label_prefix: &str,
     bounds: &WebviewBounds,
     trace_id: &str,
 ) -> Result<(), AppErrorResponse> {
-    let Some(webview) = app_handle.get_webview(label) else {
-        return Ok(());
-    };
     let (pos, size) = bounds.to_logical_rect();
-    webview
-        .set_bounds(Rect {
-            position: pos.into(),
-            size: size.into(),
-        })
-        .map_err(|err| {
-            AppErrorResponse::new(
-                AppDomain::System,
-                UxTag::Error,
-                "WEBVIEW_BOUNDS_FAILED",
-                format!("인앱 웹뷰 크기 동기화에 실패했습니다: {err}"),
-                trace_id,
-            )
-        })?;
+    for (label, webview) in app_handle.webviews() {
+        if label == label_prefix || label.starts_with(&format!("{label_prefix}-")) {
+            webview
+                .set_bounds(Rect {
+                    position: pos.into(),
+                    size: size.into(),
+                })
+                .map_err(|err| {
+                    AppErrorResponse::new(
+                        AppDomain::System,
+                        UxTag::Error,
+                        "WEBVIEW_BOUNDS_FAILED",
+                        format!("인앱 웹뷰 크기 동기화에 실패했습니다: {err}"),
+                        trace_id,
+                    )
+                })?;
+        }
+    }
     Ok(())
 }
 
-/// 메인 창(`main`)에 임베디드된 자식 웹뷰를 닫습니다.
-pub fn close_child_webview(app_handle: &tauri::AppHandle, label: &str) {
-    if let Some(webview) = app_handle.get_webview(label) {
-        let _ = webview.close();
+/// 메인 창(`main`)에 임베디드된 자식 웹뷰(접두사 일치 포함)를 모두 닫습니다.
+pub fn close_child_webview(app_handle: &tauri::AppHandle, label_prefix: &str) {
+    for (label, webview) in app_handle.webviews() {
+        if label == label_prefix || label.starts_with(&format!("{label_prefix}-")) {
+            let _ = webview.close();
+        }
     }
 }

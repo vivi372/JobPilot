@@ -385,6 +385,9 @@ export function App() {
     (jobId: number) => {
       const targetJob = jobs.find((job) => job.id === jobId) ?? null;
       if (targetJob) {
+        if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+          window.scrollTo(0, 0);
+        }
         setIsSettingsOpen(false);
         setSplitWebviewJob(targetJob);
       }
@@ -668,7 +671,7 @@ export function App() {
       }
     >
       {isSplitActive && splitWebviewJob ? (
-        <div className="flex-1 flex gap-3 min-h-0 h-[calc(100vh-148px)]">
+        <div className="flex-1 flex gap-3 min-h-0 overflow-hidden">
           {/* 좌측 40%: 공고 목록 피드 */}
           <div className="w-[40%] min-w-[360px] overflow-y-auto pr-1">
             <JobFeed

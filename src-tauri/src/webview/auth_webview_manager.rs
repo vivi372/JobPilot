@@ -1,6 +1,6 @@
 //! 시스템 설정 내 소셜(카카오/네이버) 사전 세션 연동 전용 인앱 오버레이 웹뷰(`social-auth-webview`) 관리 모듈.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use tauri::webview::PageLoadEvent;
@@ -9,10 +9,13 @@ use tauri::{Emitter, Manager};
 use crate::models::normalize_linked_social_provider;
 use crate::repositories::{DbPool, SettingsRepository};
 use crate::utils::error_util::{AppDomain, AppErrorResponse, UxTag};
-use crate::webview::{resolve_webview_profile_dir, WebviewBounds};
+use crate::webview::{close_child_webview, resolve_webview_profile_dir, WebviewBounds};
 
-/// 소셜 사전 인증 전용 인앱 오버레이 웹뷰의 고정 레이블.
+/// 소셜 사전 인증 전용 인앱 오버레이 웹뷰의 고정 접두사.
 pub const SOCIAL_AUTH_WEBVIEW_LABEL: &str = "social-auth-webview";
+
+/// 비동기 WebView2 close() 경합을 방지하기 위한 단조 증가 레이블 시퀀스.
+static SOCIAL_AUTH_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// 소셜 제공자(`KAKAO` | `NAVER`)에 대응하는 로그인 시작 URL을 반환합니다.
 pub fn resolve_social_auth_url(
@@ -100,9 +103,9 @@ pub fn open_social_auth_webview_embedded(
         )
     })?;
 
-    if let Some(existing) = app_handle.get_webview(SOCIAL_AUTH_WEBVIEW_LABEL) {
-        let _ = existing.close();
-    }
+    close_child_webview(app_handle, SOCIAL_AUTH_WEBVIEW_LABEL);
+    let seq = SOCIAL_AUTH_SEQ.fetch_add(1, Ordering::Relaxed);
+    let unique_label = format!("{SOCIAL_AUTH_WEBVIEW_LABEL}-{seq}");
 
     let profile_dir = resolve_webview_profile_dir(app_handle, trace_id)?;
     let (pos, size) = bounds.to_logical_rect();
@@ -112,7 +115,7 @@ pub fn open_social_auth_webview_embedded(
     let trace_for_event = trace_id.to_string();
 
     let builder = tauri::webview::WebviewBuilder::new(
-        SOCIAL_AUTH_WEBVIEW_LABEL,
+        unique_label,
         tauri::WebviewUrl::External(parsed_url),
     )
     .data_directory(profile_dir)
