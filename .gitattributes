@@ -1,1 +1,2 @@
-fixtures/** linguist-vendored
+fixtures/*.html linguist-vendored
+fixtures/*.html linguist-detectable=false
