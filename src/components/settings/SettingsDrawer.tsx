@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { Cpu, KeyRound, X } from "lucide-react";
 import logoImg from "../../assets/logo.png";
-import type { AppSettings, JobProfile, SaveProfileInput } from "../../types";
+import type {
+  AppSettings,
+  JobProfile,
+  LinkedSocialProvider,
+  SaveProfileInput,
+} from "../../types";
 import { ProfileSettingsTab } from "./ProfileSettingsTab";
 import { SystemSettingsTab } from "./SystemSettingsTab";
 
@@ -42,6 +47,8 @@ export interface SettingsDrawerProps {
   onSaveSettings: (newSettings: AppSettings) => Promise<void>;
   /** AI 기피 키워드 추천 요청 콜백 */
   onRecommendBlacklist?: (profileNames: string[]) => Promise<string[]>;
+  /** 인앱 오버레이 소셜 인증 모달 열기 콜백 */
+  onOpenSocialAuth?: (provider: Exclude<LinkedSocialProvider, "NONE">) => void;
 }
 
 /**
@@ -66,6 +73,7 @@ export function SettingsDrawer({
   isSavingSettings,
   onSaveSettings,
   onRecommendBlacklist,
+  onOpenSocialAuth,
 }: SettingsDrawerProps) {
   const [activeTab, setActiveTab] = useState<"profiles" | "system">("profiles");
 
@@ -165,6 +173,7 @@ export function SettingsDrawer({
               isSavingSettings={isSavingSettings}
               onSaveSettings={onSaveSettings}
               onRecommendBlacklist={onRecommendBlacklist}
+              onOpenSocialAuth={onOpenSocialAuth}
             />
           )}
         </div>

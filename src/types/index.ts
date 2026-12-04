@@ -45,6 +45,7 @@ export type {
 } from "./profile";
 export type {
   AppSettings,
+  CloseWebviewParams,
   LinkedSocialProvider,
   OpenSocialAuthWebviewParams,
   RecommendBlacklistParams,
@@ -53,5 +54,7 @@ export type {
   SettingsStore,
   SettingsStoreActions,
   SettingsStoreState,
+  UpdateWebviewBoundsParams,
   UseAppSettingsResult,
+  WebviewBounds,
 } from "./settings";

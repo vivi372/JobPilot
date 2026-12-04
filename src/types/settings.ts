@@ -12,11 +12,45 @@ export interface SessionLinkedPayload {
 }
 
 /**
+ * 메인 창 내부 임베디드 자식 웹뷰의 논리 좌표 및 크기 인터페이스.
+ */
+export interface WebviewBounds {
+  /** 메인 창 좌상단 기준 논리 X 좌표(px) */
+  x: number;
+  /** 메인 창 좌상단 기준 논리 Y 좌표(px) */
+  y: number;
+  /** 웹뷰 너비(px) */
+  width: number;
+  /** 웹뷰 높이(px) */
+  height: number;
+}
+
+/**
  * `open_social_auth_webview` IPC 커맨드 호출 파라미터 인터페이스.
  */
 export interface OpenSocialAuthWebviewParams {
   /** 로그인 팝업을 열 소셜 제공자 (`"KAKAO"` | `"NAVER"`) */
   provider: Exclude<LinkedSocialProvider, "NONE">;
+  /** 메인 창 중앙 모달 오버레이 내 임베디드 좌표/크기 */
+  bounds: WebviewBounds;
+}
+
+/**
+ * `update_webview_bounds` IPC 커맨드 호출 파라미터 인터페이스.
+ */
+export interface UpdateWebviewBoundsParams {
+  /** 대상 자식 웹뷰 레이블 (`"job-webview"` | `"social-auth-webview"`) */
+  label: string;
+  /** 동기화할 최신 논리 좌표/크기 */
+  bounds: WebviewBounds;
+}
+
+/**
+ * `close_webview` IPC 커맨드 호출 파라미터 인터페이스.
+ */
+export interface CloseWebviewParams {
+  /** 닫을 자식 웹뷰 레이블 */
+  label: string;
 }
 
 /**

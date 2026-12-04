@@ -37,6 +37,10 @@ export interface MainLayoutProps {
   children: ReactNode;
   /** 우측 설정 슬라이드 드로어 슬롯 */
   drawer?: ReactNode;
+  /** 소셜 로그인 인앱 오버레이 모달 슬롯 */
+  socialAuthModal?: ReactNode;
+  /** 좌우 분할 스플릿 뷰어 활성 시 전체 너비 사용 여부 */
+  fullBleed?: boolean;
   /** 하단 패스 되돌리기 토스트 데이터 */
   undoToast?: UndoToastData | null;
   /** 오류 알림 토스트 데이터 */
@@ -53,6 +57,8 @@ export function MainLayout({
   header,
   children,
   drawer,
+  socialAuthModal,
+  fullBleed = false,
   undoToast = null,
   errorToast = null,
 }: MainLayoutProps) {
@@ -109,7 +115,13 @@ export function MainLayout({
       {header}
 
       {/* 중앙 공고 목록 피드 메인 영역 */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-8 lg:px-10 py-6">
+      <main
+        className={
+          fullBleed
+            ? "flex-1 w-full px-4 py-3 overflow-hidden flex flex-col"
+            : "flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-8 lg:px-10 py-6"
+        }
+      >
         {children}
       </main>
 
@@ -168,6 +180,9 @@ export function MainLayout({
 
       {/* 우측 설정 슬라이드 드로어 슬롯 */}
       {drawer}
+
+      {/* 소셜 로그인 인앱 오버레이 모달 슬롯 */}
+      {socialAuthModal}
     </div>
   );
 }

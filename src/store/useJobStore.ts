@@ -12,6 +12,7 @@ import type {
   PlatformType,
   UpdatableJobStatus,
   UpdateJobStatusParams,
+  WebviewBounds,
 } from "../types";
 
 /**
@@ -108,15 +109,25 @@ export const useJobStore = create<JobStore>()((set, get) => ({
    * - 상태 전이: 성공 시 `activeJobId`를 갱신하고, 해당 공고의 상태가 `'NEW'`인 경우 불변 방식으로 `'VIEWED'`로 전이한다.
    * - 에러: 실패 시 `error` 상태에 메시지를 기록하고 예외를 재전파한다.
    */
-  openJobForApply: async (jobId: number): Promise<void> => {
+  openJobForApply: async (
+    jobId: number,
+    bounds?: WebviewBounds,
+  ): Promise<void> => {
     set({ error: null });
     const targetJob = get().jobs.find((job) => job.id === jobId);
+    const resolvedBounds: WebviewBounds = bounds ?? {
+      x: 540,
+      y: 140,
+      width: 780,
+      height: 700,
+    };
 
     try {
       await loggedInvoke<void, OpenJobWebviewParams>("open_job_webview", {
         job_id: jobId,
         url: targetJob?.detail_url ?? "",
         resume_title: null,
+        bounds: resolvedBounds,
       });
 
       set((state) => ({

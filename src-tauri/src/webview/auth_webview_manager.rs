@@ -1,4 +1,4 @@
-//! 시스템 설정 내 소셜(카카오/네이버) 사전 세션 연동 전용 팝업 웹뷰(`social-auth-webview`) 관리 모듈.
+//! 시스템 설정 내 소셜(카카오/네이버) 사전 세션 연동 전용 인앱 오버레이 웹뷰(`social-auth-webview`) 관리 모듈.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -9,13 +9,16 @@ use tauri::{Emitter, Manager};
 use crate::models::normalize_linked_social_provider;
 use crate::repositories::{DbPool, SettingsRepository};
 use crate::utils::error_util::{AppDomain, AppErrorResponse, UxTag};
-use crate::webview::resolve_webview_profile_dir;
+use crate::webview::{resolve_webview_profile_dir, WebviewBounds};
 
-/// 소셜 사전 인증 전용 팝업 웹뷰의 고정 창 레이블.
+/// 소셜 사전 인증 전용 인앱 오버레이 웹뷰의 고정 레이블.
 pub const SOCIAL_AUTH_WEBVIEW_LABEL: &str = "social-auth-webview";
 
 /// 소셜 제공자(`KAKAO` | `NAVER`)에 대응하는 로그인 시작 URL을 반환합니다.
-pub fn resolve_social_auth_url(provider: &str, trace_id: &str) -> Result<(&'static str, &'static str), AppErrorResponse> {
+pub fn resolve_social_auth_url(
+    provider: &str,
+    trace_id: &str,
+) -> Result<(&'static str, &'static str), AppErrorResponse> {
     match normalize_linked_social_provider(provider).as_str() {
         "KAKAO" => Ok(("KAKAO", "https://accounts.kakao.com/login")),
         "NAVER" => Ok(("NAVER", "https://nid.naver.com/nidlogin.login")),
@@ -30,8 +33,6 @@ pub fn resolve_social_auth_url(provider: &str, trace_id: &str) -> Result<(&'stat
 }
 
 /// 소셜 인증 웹뷰에서 로그인 완료 후 리다이렉트된 URL인지 판별합니다.
-///
-/// - 목적: 로그인/2차 인증 진행 중 URL은 제외하고, 로그인 완료 페이지(내 정보/홈 리다이렉트)에 도달했을 때만 true를 반환합니다.
 pub fn is_social_auth_success_url(provider: &str, url: &str) -> bool {
     let lower = url.trim().to_ascii_lowercase();
     if lower.is_empty() {
@@ -43,7 +44,6 @@ pub fn is_social_auth_success_url(provider: &str, url: &str) -> bool {
             if lower.contains("accounts.kakao.com/weblogin/account/info") {
                 return true;
             }
-            // 로그인/회원가입/비밀번호 찾기/2단계 인증 경로가 아닌 accounts.kakao.com 홈 리다이렉트도 성공으로 간주합니다.
             if lower.starts_with("https://accounts.kakao.com/")
                 && !lower.contains("/login")
                 && !lower.contains("/weblogin/")
@@ -58,7 +58,6 @@ pub fn is_social_auth_success_url(provider: &str, url: &str) -> bool {
             if lower.contains("nid.naver.com/user2/help/myinfo") {
                 return true;
             }
-            // nidlogin 로그인 폼을 벗어나 네이버 메인(www.naver.com 등)으로 리다이렉트되면 성공으로 간주합니다.
             lower.starts_with("https://www.naver.com")
                 || lower.starts_with("https://m.naver.com")
                 || (lower.starts_with("https://nid.naver.com/")
@@ -70,20 +69,14 @@ pub fn is_social_auth_success_url(provider: &str, url: &str) -> bool {
     }
 }
 
-/// 소셜(카카오/네이버) 사전 로그인용 소형 웹뷰 창(`500x650`)을 열고, 로그인 완료 감지 시 자동 닫기 및 세션 연동을 완료합니다.
+/// 소셜(카카오/네이버) 사전 로그인용 자식 웹뷰를 메인 창 중앙 모달 오버레이 영역(`bounds`)에 임베디드합니다.
 ///
-/// - 목적: 공고 웹뷰와 동일한 `webview_profile` 디렉터리를 공유해 사전 로그인 쿠키를 영구 보존합니다.
-/// - 입력/인자:
-///   - `app_handle`: Tauri 애플리케이션 핸들
-///   - `db_pool`: SQLite 연결 풀 (`app_settings.linked_social_provider` 갱신용)
-///   - `provider`: `"KAKAO"` 또는 `"NAVER"`
-///   - `trace_id`: 분산 추적 식별자
-/// - 반환값: 성공 시 `Ok(())`
-/// - 에러: 잘못된 제공자(`SYS_FIELD_INVALID_SOCIAL_PROVIDER`) 또는 웹뷰 생성 실패(`SYS_ERROR_WEBVIEW_OPEN_FAILED`)
-pub fn open_social_auth_webview_window(
+/// - 목적: 별도 OS 창 없이 앱 중앙 모달 위에 인증 웹뷰를 얹고, 로그인 완료 감지 시 자동 닫기 및 세션 연동을 완료합니다.
+pub fn open_social_auth_webview_embedded(
     app_handle: &tauri::AppHandle,
     db_pool: DbPool,
     provider: &str,
+    bounds: &WebviewBounds,
     trace_id: &str,
 ) -> Result<(), AppErrorResponse> {
     let (normalized_provider, login_url) = resolve_social_auth_url(provider, trace_id)?;
@@ -97,34 +90,33 @@ pub fn open_social_auth_webview_window(
         )
     })?;
 
-    // 이미 인증 팝업이 열려 있으면 닫고 새로 열어 선택한 제공자 URL로 전환합니다.
-    if let Some(existing) = app_handle.get_webview_window(SOCIAL_AUTH_WEBVIEW_LABEL) {
+    let main_window = app_handle.get_window("main").ok_or_else(|| {
+        AppErrorResponse::new(
+            AppDomain::System,
+            UxTag::Error,
+            "MAIN_WINDOW_NOT_FOUND",
+            "메인 애플리케이션 창을 찾을 수 없습니다.",
+            trace_id,
+        )
+    })?;
+
+    if let Some(existing) = app_handle.get_webview(SOCIAL_AUTH_WEBVIEW_LABEL) {
         let _ = existing.close();
     }
 
     let profile_dir = resolve_webview_profile_dir(app_handle, trace_id)?;
-    let provider_label = if normalized_provider == "KAKAO" {
-        "카카오"
-    } else {
-        "네이버"
-    };
-    let window_title = format!("[JobPilot] {provider_label} 계정 연동 로그인");
+    let (pos, size) = bounds.to_logical_rect();
 
     let completed = Arc::new(AtomicBool::new(false));
     let app_for_event = app_handle.clone();
     let trace_for_event = trace_id.to_string();
 
-    let builder = tauri::WebviewWindowBuilder::new(
-        app_handle,
+    let builder = tauri::webview::WebviewBuilder::new(
         SOCIAL_AUTH_WEBVIEW_LABEL,
         tauri::WebviewUrl::External(parsed_url),
     )
-    .title(&window_title)
-    .inner_size(500.0, 650.0)
-    .resizable(false)
-    .center()
     .data_directory(profile_dir)
-    .on_page_load(move |window, payload| {
+    .on_page_load(move |webview, payload| {
         if payload.event() != PageLoadEvent::Finished {
             return;
         }
@@ -146,7 +138,7 @@ pub fn open_social_auth_webview_window(
                     trace_id = %trace_for_event,
                     provider = %saved_provider,
                     url = %current_url,
-                    "소셜 사전 세션 연동을 완료하고 인증 팝업을 닫습니다."
+                    "소셜 사전 세션 연동을 완료하고 인앱 오버레이 웹뷰를 닫습니다."
                 );
                 let _ = app_for_event.emit(
                     "app://session-linked",
@@ -162,18 +154,20 @@ pub fn open_social_auth_webview_window(
             }
         }
 
-        let _ = window.close();
+        let _ = webview.close();
     });
 
-    builder.build().map_err(|err| {
-        AppErrorResponse::new(
-            AppDomain::System,
-            UxTag::Error,
-            "WEBVIEW_OPEN_FAILED",
-            format!("소셜 인증 팝업 웹뷰 생성에 실패했습니다: {err}"),
-            trace_id,
-        )
-    })?;
+    main_window
+        .add_child(builder, pos, size)
+        .map_err(|err| {
+            AppErrorResponse::new(
+                AppDomain::System,
+                UxTag::Error,
+                "WEBVIEW_OPEN_FAILED",
+                format!("인앱 소셜 인증 웹뷰 생성에 실패했습니다: {err}"),
+                trace_id,
+            )
+        })?;
 
     Ok(())
 }

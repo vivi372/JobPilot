@@ -11,7 +11,7 @@ tauri-build = { version = "2", features = [] }
 
 # Task 01 명세 필수 백엔드 크레이트 목록
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["unstable"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

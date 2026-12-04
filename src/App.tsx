@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { Header, JobFeed, MainLayout, SettingsDrawer } from "./components";
 import { useAppSettings, useJobPostings, useJobProfiles } from "./hooks";
-import { extractErrorMessage } from "./services/tauri-client";
+import { useTauriEvent } from "./hooks/useTauriEvent";
+import { extractErrorMessage, loggedInvoke } from "./services/tauri-client";
 import type {
+  CloseWebviewParams,
   JobPostingCard,
   JobSortOrder,
   JobStatusType,
+  LinkedSocialProvider,
+  OpenSocialAuthWebviewParams,
   PlatformType,
+  SessionLinkedPayload,
   UpdatableJobStatus,
+  UpdateWebviewBoundsParams,
+  WebviewBounds,
 } from "./types";
 
 /**
@@ -92,6 +100,16 @@ export function App() {
   const [profileCounts, setProfileCounts] = useState<
     Record<number, number | undefined>
   >({});
+
+  // 좌우 분할 스플릿 뷰어 활성 공고 및 소셜 인증 인앱 오버레이 모달 상태
+  const [splitWebviewJob, setSplitWebviewJob] =
+    useState<JobPostingCard | null>(null);
+  const [socialAuthProvider, setSocialAuthProvider] = useState<Exclude<
+    LinkedSocialProvider,
+    "NONE"
+  > | null>(null);
+  const splitWebviewContainerRef = useRef<HTMLDivElement | null>(null);
+  const socialAuthContainerRef = useRef<HTMLDivElement | null>(null);
 
   // 단조 증가 오류 토스트 ID 시퀀스 및 이전 스토어 오류 스냅샷 추적기
   const errorSeqRef = useRef(0);
@@ -361,18 +379,178 @@ export function App() {
   }, [undoToast, updateJobStatus, showErrorToast]);
 
   /**
-   * 공고 카드의 `[공고 열기 & 지원]` / `[공고 다시 열기]` 클릭 시 활성 지원 세션 등록 및 외부 브라우저 열기를 요청한다.
+   * 공고 카드의 `[공고 열기 & 지원]` / `[공고 다시 열기]` 클릭 시 우측 60% 좌우 분할 스플릿 뷰어를 연다.
    */
   const handleOpenForApply = useCallback(
-    async (jobId: number) => {
-      try {
-        await openJobForApply(jobId);
-      } catch (err: unknown) {
-        showErrorToast(err);
+    (jobId: number) => {
+      const targetJob = jobs.find((job) => job.id === jobId) ?? null;
+      if (targetJob) {
+        setIsSettingsOpen(false);
+        setSplitWebviewJob(targetJob);
       }
     },
-    [openJobForApply, showErrorToast],
+    [jobs],
   );
+
+  /**
+   * 우측 스플릿 뷰어 닫기 시 임베디드 자식 웹뷰를 정리하고 전체 목록 뷰로 복귀한다.
+   */
+  const handleCloseSplitWebview = useCallback(() => {
+    setSplitWebviewJob(null);
+    void loggedInvoke<void, CloseWebviewParams>("close_webview", {
+      label: "job-webview",
+    }).catch(() => undefined);
+  }, []);
+
+  /**
+   * 소셜 인증 인앱 오버레이 모달 닫기 시 자식 웹뷰를 정리한다.
+   */
+  const handleCloseSocialAuthModal = useCallback(() => {
+    setSocialAuthProvider(null);
+    void loggedInvoke<void, CloseWebviewParams>("close_webview", {
+      label: "social-auth-webview",
+    }).catch(() => undefined);
+  }, []);
+
+  // 소셜 세션 연동 완료 이벤트(`app://session-linked`) 수신 시 모달 오버레이를 자동으로 닫는다.
+  useTauriEvent<SessionLinkedPayload>("app://session-linked", (payload) => {
+    if (payload?.provider === "KAKAO" || payload?.provider === "NAVER") {
+      setSocialAuthProvider(null);
+    }
+  });
+
+  // 좌우 분할 스플릿 뷰어(`job-webview`) 마운트 및 창 리사이즈 시 논리 좌표를 동기화한다.
+  useEffect(() => {
+    const isSplitVisible =
+      splitWebviewJob !== null && !isSettingsOpen && socialAuthProvider === null;
+
+    if (!isSplitVisible || !splitWebviewJob) {
+      void loggedInvoke<void, CloseWebviewParams>("close_webview", {
+        label: "job-webview",
+      }).catch(() => undefined);
+      return;
+    }
+
+    const measureBounds = (): WebviewBounds => {
+      const rect = splitWebviewContainerRef.current?.getBoundingClientRect();
+      if (!rect || rect.width < 100 || rect.height < 100) {
+        return { x: 540, y: 140, width: 780, height: 700 };
+      }
+      return {
+        x: Math.round(rect.left),
+        y: Math.round(rect.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+      };
+    };
+
+    let cancelled = false;
+    const rafId = requestAnimationFrame(() => {
+      if (cancelled) return;
+      void openJobForApply(splitWebviewJob.id, measureBounds()).catch((err) => {
+        if (!cancelled) {
+          showErrorToast(err);
+        }
+      });
+    });
+
+    const syncBounds = () => {
+      if (cancelled) return;
+      void loggedInvoke<void, UpdateWebviewBoundsParams>(
+        "update_webview_bounds",
+        {
+          label: "job-webview",
+          bounds: measureBounds(),
+        },
+      ).catch(() => undefined);
+    };
+
+    window.addEventListener("resize", syncBounds);
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined" && splitWebviewContainerRef.current
+        ? new ResizeObserver(syncBounds)
+        : null;
+    if (resizeObserver && splitWebviewContainerRef.current) {
+      resizeObserver.observe(splitWebviewContainerRef.current);
+    }
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", syncBounds);
+      resizeObserver?.disconnect();
+    };
+  }, [
+    splitWebviewJob,
+    isSettingsOpen,
+    socialAuthProvider,
+    openJobForApply,
+    showErrorToast,
+  ]);
+
+  // 소셜 인증 인앱 오버레이 모달(`social-auth-webview`) 마운트 및 창 리사이즈 시 좌표를 동기화한다.
+  useEffect(() => {
+    if (!socialAuthProvider) {
+      return;
+    }
+
+    const measureBounds = (): WebviewBounds => {
+      const rect = socialAuthContainerRef.current?.getBoundingClientRect();
+      if (!rect || rect.width < 100 || rect.height < 100) {
+        return { x: 430, y: 120, width: 500, height: 650 };
+      }
+      return {
+        x: Math.round(rect.left),
+        y: Math.round(rect.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+      };
+    };
+
+    let cancelled = false;
+    const rafId = requestAnimationFrame(() => {
+      if (cancelled) return;
+      void loggedInvoke<void, OpenSocialAuthWebviewParams>(
+        "open_social_auth_webview",
+        {
+          provider: socialAuthProvider,
+          bounds: measureBounds(),
+        },
+      ).catch((err) => {
+        if (!cancelled) {
+          showErrorToast(err);
+          setSocialAuthProvider(null);
+        }
+      });
+    });
+
+    const syncBounds = () => {
+      if (cancelled) return;
+      void loggedInvoke<void, UpdateWebviewBoundsParams>(
+        "update_webview_bounds",
+        {
+          label: "social-auth-webview",
+          bounds: measureBounds(),
+        },
+      ).catch(() => undefined);
+    };
+
+    window.addEventListener("resize", syncBounds);
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined" && socialAuthContainerRef.current
+        ? new ResizeObserver(syncBounds)
+        : null;
+    if (resizeObserver && socialAuthContainerRef.current) {
+      resizeObserver.observe(socialAuthContainerRef.current);
+    }
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", syncBounds);
+      resizeObserver?.disconnect();
+    };
+  }, [socialAuthProvider, showErrorToast]);
 
   // 화면 표시용 공고 목록 필터링: `PASS` 필터 선택 시 외에는 PASS 공고 제외, `hideApplied` 활성 시 APPLIED 공고 제외
   const visibleJobs = useMemo(
@@ -390,11 +568,14 @@ export function App() {
   );
 
   const hasGeminiKey = Boolean(settings?.gemini_api_key?.trim());
+  const isSplitActive =
+    splitWebviewJob !== null && !isSettingsOpen && socialAuthProvider === null;
 
   return (
     <MainLayout
       hasGeminiKey={hasGeminiKey}
       activeJobId={activeJobId}
+      fullBleed={isSplitActive}
       header={
         <Header
           profiles={profiles}
@@ -431,7 +612,40 @@ export function App() {
           isSavingSettings={isSavingSettings}
           onSaveSettings={saveSettings}
           onRecommendBlacklist={recommendBlacklist}
+          onOpenSocialAuth={(provider) => setSocialAuthProvider(provider)}
         />
+      }
+      socialAuthModal={
+        socialAuthProvider ? (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="소셜 계정 인앱 인증"
+            className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <div className="bg-[#0B1424] border border-[#1C3050] rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+              <div className="h-11 px-4 flex items-center justify-between border-b border-[#182944] bg-[#08101E]">
+                <span className="text-xs font-bold text-white">
+                  [JobPilot]{" "}
+                  {socialAuthProvider === "KAKAO" ? "카카오" : "네이버"} 계정
+                  연동 로그인
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCloseSocialAuthModal}
+                  aria-label="소셜 로그인 창 닫기"
+                  className="p-1.5 rounded-lg text-[#8CA6CA] hover:text-white hover:bg-[#162845] transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div
+                ref={socialAuthContainerRef}
+                className="w-[500px] h-[650px] max-w-[92vw] max-h-[80vh] bg-[#060B14]"
+              />
+            </div>
+          </div>
+        ) : null
       }
       undoToast={
         undoToast
@@ -453,25 +667,74 @@ export function App() {
           : null
       }
     >
-      <JobFeed
-        jobs={visibleJobs}
-        profiles={profiles}
-        activeProfile={activeProfile}
-        activeJobId={activeJobId}
-        blacklistKeywords={settings?.blacklist_keywords ?? []}
-        isLoading={isLoading}
-        hasProfiles={profiles.length > 0}
-        onPassJob={(job) => {
-          void handlePassJob(job);
-        }}
-        onOpenForApply={(jobId) => {
-          void handleOpenForApply(jobId);
-        }}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        onTriggerCrawl={() => {
-          void handleTriggerCrawl();
-        }}
-      />
+      {isSplitActive && splitWebviewJob ? (
+        <div className="flex-1 flex gap-3 min-h-0 h-[calc(100vh-148px)]">
+          {/* 좌측 40%: 공고 목록 피드 */}
+          <div className="w-[40%] min-w-[360px] overflow-y-auto pr-1">
+            <JobFeed
+              jobs={visibleJobs}
+              profiles={profiles}
+              activeProfile={activeProfile}
+              activeJobId={activeJobId}
+              blacklistKeywords={settings?.blacklist_keywords ?? []}
+              isLoading={isLoading}
+              hasProfiles={profiles.length > 0}
+              onPassJob={(job) => {
+                void handlePassJob(job);
+              }}
+              onOpenForApply={(jobId) => {
+                handleOpenForApply(jobId);
+              }}
+              onOpenSettings={() => setIsSettingsOpen(true)}
+              onTriggerCrawl={() => {
+                void handleTriggerCrawl();
+              }}
+            />
+          </div>
+
+          {/* 우측 60%: 인앱 공고 스플릿 웹뷰 영역 */}
+          <div className="w-[60%] flex flex-col rounded-2xl border border-[#182944] bg-[#060B14] overflow-hidden">
+            <div className="h-10 px-3 flex items-center justify-between border-b border-[#182944] bg-[#0B1424] shrink-0">
+              <span className="text-xs font-semibold text-slate-200 truncate pr-3">
+                [JobPilot 지원] {splitWebviewJob.company_name} -{" "}
+                {splitWebviewJob.title}
+              </span>
+              <button
+                type="button"
+                onClick={handleCloseSplitWebview}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#162744] hover:bg-[#1E345A] text-[11px] font-semibold text-slate-200 shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>닫기</span>
+              </button>
+            </div>
+            <div
+              ref={splitWebviewContainerRef}
+              className="flex-1 w-full bg-[#060B14]"
+            />
+          </div>
+        </div>
+      ) : (
+        <JobFeed
+          jobs={visibleJobs}
+          profiles={profiles}
+          activeProfile={activeProfile}
+          activeJobId={activeJobId}
+          blacklistKeywords={settings?.blacklist_keywords ?? []}
+          isLoading={isLoading}
+          hasProfiles={profiles.length > 0}
+          onPassJob={(job) => {
+            void handlePassJob(job);
+          }}
+          onOpenForApply={(jobId) => {
+            handleOpenForApply(jobId);
+          }}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          onTriggerCrawl={() => {
+            void handleTriggerCrawl();
+          }}
+        />
+      )}
     </MainLayout>
   );
 }

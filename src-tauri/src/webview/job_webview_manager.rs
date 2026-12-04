@@ -1,17 +1,15 @@
-//! 채용 공고 열람 및 지원용 Tauri 인앱 웹뷰(`job-webview-{job_id}`) 창 생성·관리 모듈.
+//! 채용 공고 열람 및 지원용 좌우 분할 인앱 임베디드 웹뷰(`job-webview`) 관리 모듈.
 
 use tauri::Manager;
 
 use crate::utils::error_util::{AppDomain, AppErrorResponse, UxTag};
 use crate::webview::injection_script::build_injection_script;
-use crate::webview::resolve_webview_profile_dir;
+use crate::webview::{resolve_webview_profile_dir, WebviewBounds};
 
-/// 공고 ID에 대응하는 Tauri 웹뷰 창 레이블(`job-webview-{job_id}`)을 생성합니다.
-pub fn build_job_webview_label(job_id: i64) -> String {
-    format!("job-webview-{job_id}")
-}
+/// 메인 창 우측 60% 스플릿 영역에 임베디드되는 공고 웹뷰의 고정 레이블.
+pub const JOB_WEBVIEW_LABEL: &str = "job-webview";
 
-/// 공고 제목과 기업명을 기반으로 인앱 웹뷰 창 타이틀(`[JobPilot 지원] {company} - {title}`)을 생성합니다.
+/// 공고 제목과 기업명을 기반으로 표시용 타이틀(`[JobPilot 지원] {company} - {title}`)을 생성합니다.
 pub fn build_job_webview_title(company_name: &str, title: &str) -> String {
     let company = company_name.trim();
     let job_title = title.trim();
@@ -26,31 +24,18 @@ pub fn build_job_webview_title(company_name: &str, title: &str) -> String {
     }
 }
 
-/// 지정된 공고 URL을 영구 프로필(`webview_profile`)과 주입 스크립트가 바인딩된 Tauri 자식 웹뷰 창으로 엽니다.
+/// 지정된 공고 URL을 메인 창(`main`) 내부 우측 스플릿 영역에 자식 웹뷰(`job-webview`)로 임베디드합니다.
 ///
-/// - 목적: 외부 브라우저 없이 인앱 환경에서 30일 쿠키 연장·소셜 자동 재인증·이력서 자동 선택을 제공합니다.
-/// - 입력/인자:
-///   - `app_handle`: Tauri 애플리케이션 핸들
-///   - `job_id`: SQLite 공고 ID
-///   - `company_name`: 기업명
-///   - `title`: 공고 제목
-///   - `url`: 공고 상세 URL (`http`/`https`)
-///   - `platform`: 플랫폼 식별자 (`"SARAMIN"` | `"JOBKOREA"` | `"INCRUIT"`)
-///   - `resume_title`: 자동 선택할 이력서 제목 (선택)
-///   - `linked_social_provider`: 연동된 소셜 계정 (`"NONE"` | `"KAKAO"` | `"NAVER"`)
-///   - `trace_id`: 분산 추적 식별자
-/// - 반환값: 성공 시 `Ok(())`
-/// - 에러: URL 파싱 실패(`SYS_FIELD_INVALID_URL`) 또는 웹뷰 생성 실패(`SYS_ERROR_WEBVIEW_OPEN_FAILED`)
+/// - 목적: 별도 OS 창을 띄우지 않고 한 화면에서 공고 목록(좌 40%)과 공고 페이지(우 60%)를 동시에 탐색·지원합니다.
 #[allow(clippy::too_many_arguments)]
-pub fn open_job_webview_window(
+pub fn open_job_webview_embedded(
     app_handle: &tauri::AppHandle,
     job_id: i64,
-    company_name: &str,
-    title: &str,
     url: &str,
     platform: &str,
     resume_title: Option<&str>,
     linked_social_provider: &str,
+    bounds: &WebviewBounds,
     trace_id: &str,
 ) -> Result<(), AppErrorResponse> {
     let trimmed_url = url.trim();
@@ -74,38 +59,43 @@ pub fn open_job_webview_window(
         )
     })?;
 
-    let label = build_job_webview_label(job_id);
-    // 이미 동일한 공고 웹뷰가 열려 있으면 새 창을 만들지 않고 포커스만 이동합니다.
-    if let Some(existing) = app_handle.get_webview_window(&label) {
-        let _ = existing.unminimize();
-        let _ = existing.set_focus();
-        return Ok(());
-    }
-
-    let profile_dir = resolve_webview_profile_dir(app_handle, trace_id)?;
-    let window_title = build_job_webview_title(company_name, title);
-    let init_script = build_injection_script(job_id, platform, resume_title, linked_social_provider);
-
-    let builder = tauri::WebviewWindowBuilder::new(
-        app_handle,
-        &label,
-        tauri::WebviewUrl::External(parsed_url),
-    )
-    .title(&window_title)
-    .inner_size(1280.0, 860.0)
-    .center()
-    .data_directory(profile_dir)
-    .initialization_script(&init_script);
-
-    builder.build().map_err(|err| {
+    let main_window = app_handle.get_window("main").ok_or_else(|| {
         AppErrorResponse::new(
             AppDomain::System,
             UxTag::Error,
-            "WEBVIEW_OPEN_FAILED",
-            format!("인앱 공고 웹뷰 창 생성에 실패했습니다: {err}"),
+            "MAIN_WINDOW_NOT_FOUND",
+            "메인 애플리케이션 창을 찾을 수 없습니다.",
             trace_id,
         )
     })?;
+
+    // 다른 공고로 전환할 때 기존 자식 웹뷰를 닫고 새 공고용 initialization_script로 즉시 교체합니다.
+    if let Some(existing) = app_handle.get_webview(JOB_WEBVIEW_LABEL) {
+        let _ = existing.close();
+    }
+
+    let profile_dir = resolve_webview_profile_dir(app_handle, trace_id)?;
+    let init_script = build_injection_script(job_id, platform, resume_title, linked_social_provider);
+    let (pos, size) = bounds.to_logical_rect();
+
+    let builder = tauri::webview::WebviewBuilder::new(
+        JOB_WEBVIEW_LABEL,
+        tauri::WebviewUrl::External(parsed_url),
+    )
+    .data_directory(profile_dir)
+    .initialization_script(&init_script);
+
+    main_window
+        .add_child(builder, pos, size)
+        .map_err(|err| {
+            AppErrorResponse::new(
+                AppDomain::System,
+                UxTag::Error,
+                "WEBVIEW_OPEN_FAILED",
+                format!("인앱 스플릿 웹뷰 생성에 실패했습니다: {err}"),
+                trace_id,
+            )
+        })?;
 
     Ok(())
 }
@@ -115,8 +105,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn job_webview_label_and_title_format_correctly() {
-        assert_eq!(build_job_webview_label(105), "job-webview-105");
+    fn job_webview_title_formats_correctly() {
+        assert_eq!(JOB_WEBVIEW_LABEL, "job-webview");
         assert_eq!(
             build_job_webview_title("테스트기업", "백엔드 개발자"),
             "[JobPilot 지원] 테스트기업 - 백엔드 개발자"

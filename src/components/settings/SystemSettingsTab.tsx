@@ -44,6 +44,44 @@ export interface SystemSettingsTabProps {
   onSaveSettings: (newSettings: AppSettings) => Promise<void>;
   /** 직무명 목록 기반 AI 기피 키워드 추천 요청 콜백 */
   onRecommendBlacklist?: (profileNames: string[]) => Promise<string[]>;
+  /** 인앱 오버레이 소셜 인증 모달 열기 콜백 */
+  onOpenSocialAuth?: (provider: Exclude<LinkedSocialProvider, "NONE">) => void;
+}
+
+/**
+ * 카카오 공식 브랜드 심볼 SVG 아이콘.
+ */
+function KakaoBrandIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="w-4 h-4 shrink-0"
+      aria-hidden="true"
+    >
+      <path
+        fill="#191919"
+        d="M12 3C6.477 3 2 6.463 2 10.736c0 2.756 1.842 5.172 4.614 6.535l-1.177 4.324a.35.35 0 0 0 .537.38l5.022-3.337c.33.033.665.05 1.004.05 5.523 0 10-3.463 10-7.952C22 6.463 17.523 3 12 3z"
+      />
+    </svg>
+  );
+}
+
+/**
+ * 네이버 공식 브랜드 심볼 SVG 아이콘.
+ */
+function NaverBrandIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="w-3.5 h-3.5 shrink-0"
+      aria-hidden="true"
+    >
+      <path
+        fill="#FFFFFF"
+        d="M16.273 12.845L7.376 0H0v24h7.727V11.155L16.624 24H24V0h-7.727z"
+      />
+    </svg>
+  );
 }
 
 /**
@@ -72,6 +110,7 @@ export function SystemSettingsTab({
   isSavingSettings,
   onSaveSettings,
   onRecommendBlacklist,
+  onOpenSocialAuth,
 }: SystemSettingsTabProps) {
   const [geminiApiKey, setGeminiApiKey] = useState(
     () => settings?.gemini_api_key ?? "",
@@ -146,17 +185,25 @@ export function SystemSettingsTab({
   });
 
   /**
-   * 카카오 또는 네이버 사전 세션 연동용 500x650 인증 팝업 웹뷰를 연다.
+   * 카카오 또는 네이버 사전 세션 연동용 인앱 오버레이 모달 웹뷰를 연다.
    */
   const handleOpenSocialAuth = async (
     provider: Exclude<LinkedSocialProvider, "NONE">,
   ) => {
-    setIsLinkingSocial(true);
     setSaveFeedback(null);
+    if (onOpenSocialAuth) {
+      onOpenSocialAuth(provider);
+      return;
+    }
+
+    setIsLinkingSocial(true);
     try {
       await loggedInvoke<void, OpenSocialAuthWebviewParams>(
         "open_social_auth_webview",
-        { provider },
+        {
+          provider,
+          bounds: { x: 200, y: 100, width: 500, height: 650 },
+        },
       );
     } catch (err: unknown) {
       setIsLinkingSocial(false);
@@ -638,12 +685,12 @@ export function SystemSettingsTab({
               type="button"
               disabled={isLinkingSocial}
               onClick={() => handleOpenSocialAuth("KAKAO")}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FEE500] hover:bg-[#F5DC00] text-[#191919] text-xs font-bold transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#FEE500] hover:bg-[#F5DC00] text-[#191919] text-xs font-bold transition-colors disabled:opacity-50"
             >
               {isLinkingSocial ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <span>🟡</span>
+                <KakaoBrandIcon />
               )}
               <span>카카오로 세션 연동</span>
             </button>
@@ -651,12 +698,12 @@ export function SystemSettingsTab({
               type="button"
               disabled={isLinkingSocial}
               onClick={() => handleOpenSocialAuth("NAVER")}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#03C75A] hover:bg-[#02B350] text-white text-xs font-bold transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#03C75A] hover:bg-[#02B350] text-white text-xs font-bold transition-colors disabled:opacity-50"
             >
               {isLinkingSocial ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <span>🟢</span>
+                <NaverBrandIcon />
               )}
               <span>네이버로 세션 연동</span>
             </button>

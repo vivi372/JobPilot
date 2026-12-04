@@ -9,7 +9,8 @@ use crate::repositories::{DbPool, JobRepository, ProfileRepository, SettingsRepo
 use crate::services::{CrawlService, SessionService};
 use crate::utils::error_util::{AppDomain, AppErrorResponse, UxTag};
 use crate::utils::trace_util;
-use crate::webview::job_webview_manager::open_job_webview_window;
+use crate::webview::job_webview_manager::open_job_webview_embedded;
+use crate::webview::{close_child_webview, update_child_webview_bounds, WebviewBounds};
 
 /// 특정 직무 프로필의 수집된 공고 목록을 플랫폼·상태 필터 및 정렬 기준에 따라 조회하는 Tauri IPC 커맨드입니다.
 #[tauri::command(rename_all = "snake_case")]
@@ -142,15 +143,16 @@ pub async fn open_job_for_apply(
     Ok(())
 }
 
-/// 선택한 공고를 인앱 웹뷰(`job-webview-{job_id}`)로 열고, 상태를 `VIEWED`로 갱신하며 30일 쿠키 연장·소셜 재인증·이력서 자동 선택 스크립트를 주입하는 Tauri IPC 커맨드입니다.
+/// 선택한 공고를 메인 창 우측 60% 스플릿 영역의 인앱 임베디드 웹뷰(`job-webview`)로 열고, 상태를 `VIEWED`로 갱신하며 스크립트를 주입하는 Tauri IPC 커맨드입니다.
 #[tauri::command(rename_all = "snake_case")]
-#[tracing::instrument(skip(app_handle, db_pool, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+#[tracing::instrument(skip(app_handle, db_pool, bounds, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
 pub async fn open_job_webview(
     app_handle: tauri::AppHandle,
     db_pool: tauri::State<'_, DbPool>,
     job_id: i64,
     url: String,
     resume_title: Option<String>,
+    bounds: WebviewBounds,
     trace_id: Option<String>,
 ) -> Result<(), AppErrorResponse> {
     let resolved_trace_id = trace_util::resolve_trace_id(trace_id.as_deref());
@@ -201,17 +203,35 @@ pub async fn open_job_webview(
         url.trim()
     };
 
-    open_job_webview_window(
+    open_job_webview_embedded(
         &app_handle,
         job_id,
-        &job.company_name,
-        &job.title,
         target_url,
         &job.platform,
         resolved_resume.as_deref(),
         &linked_social_provider,
+        &bounds,
         &resolved_trace_id,
     )
+}
+
+/// 메인 창에 임베디드된 자식 웹뷰(`job-webview` 또는 `social-auth-webview`)의 위치·크기를 실시간 동기화합니다.
+#[tauri::command(rename_all = "snake_case")]
+pub fn update_webview_bounds(
+    app_handle: tauri::AppHandle,
+    label: String,
+    bounds: WebviewBounds,
+    trace_id: Option<String>,
+) -> Result<(), AppErrorResponse> {
+    let resolved_trace_id = trace_util::resolve_trace_id(trace_id.as_deref());
+    update_child_webview_bounds(&app_handle, label.trim(), &bounds, &resolved_trace_id)
+}
+
+/// 메인 창에 임베디드된 자식 웹뷰(`job-webview` 또는 `social-auth-webview`)를 닫습니다.
+#[tauri::command(rename_all = "snake_case")]
+pub fn close_webview(app_handle: tauri::AppHandle, label: String) -> Result<(), AppErrorResponse> {
+    close_child_webview(&app_handle, label.trim());
+    Ok(())
 }
 
 /// 특정 공고의 지원 진행 상태(`NEW`, `VIEWED`, `APPLIED`, `PASS`)를 수동 변경하는 Tauri IPC 커맨드입니다.

@@ -173,6 +173,8 @@ fn main() {
             controllers::job_controller::crawl_jobs,
             controllers::job_controller::open_job_for_apply,
             controllers::job_controller::open_job_webview,
+            controllers::job_controller::update_webview_bounds,
+            controllers::job_controller::close_webview,
             controllers::job_controller::open_external_url,
             controllers::job_controller::update_job_status,
         ])

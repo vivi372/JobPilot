@@ -50,6 +50,9 @@ pub fn build_injection_script(
     /** 2차 방어: 소셜 자동 로그인 1회 시도 가드용 sessionStorage 키 */
     const SILENT_LOGIN_KEY = '__silent_login_tried__';
 
+    /** 비로그인 공고 진입 시 로그인 화면 리다이렉트 1회 가드용 sessionStorage 키 */
+    const LOGIN_REDIRECT_KEY = '__jobpilot_login_redirected__';
+
     /** 최종 지원 제출 버튼 판별용 공백 제거 한글 키워드 목록 */
     const SUBMIT_LABEL_PATTERNS = [
         '입사지원',
@@ -385,6 +388,63 @@ pub fn build_injection_script(
         );
     }}
 
+    /**
+     * 비로그인 상태로 공고 상세 페이지에 진입한 경우 해당 채용 사이트 로그인 화면으로 이동합니다.
+     * - 무한 리다이렉트 방지를 위해 sessionStorage.__jobpilot_login_redirected__ 1회 가드를 사용합니다.
+     */
+    function tryRedirectToLoginIfLoggedOut() {{
+        try {{
+            const currentUrl = window.location.href;
+            if (isLoginPageUrl(currentUrl)) {{
+                return;
+            }}
+            if (sessionStorage.getItem(LOGIN_REDIRECT_KEY) === '1') {{
+                return;
+            }}
+
+            const hasLogoutLink = Boolean(
+                document.querySelector('a[href*="logout" i], button[data-action*="logout" i]')
+            );
+            if (hasLogoutLink) {{
+                return;
+            }}
+
+            const encodedReturn = encodeURIComponent(currentUrl);
+            let loginTarget = '';
+
+            if (CONFIG.platform === 'SARAMIN') {{
+                const loginEl = document.querySelector(
+                    'a[href*="/zf_user/auth"], a[href*="/zf_user/login"]'
+                );
+                if (loginEl) {{
+                    loginTarget = 'https://www.saramin.co.kr/zf_user/auth?url=' + encodedReturn;
+                }}
+            }} else if (CONFIG.platform === 'JOBKOREA') {{
+                const loginEl = document.querySelector(
+                    'a[href*="/Login/Login_Tot.asp"], a[href*="/Login/"]'
+                );
+                if (loginEl && normalizeText(loginEl.textContent).includes('로그인')) {{
+                    loginTarget = 'https://www.jobkorea.co.kr/Login/Login_Tot.asp?re_url=' + encodedReturn;
+                }}
+            }} else if (CONFIG.platform === 'INCRUIT') {{
+                const loginEl = document.querySelector(
+                    'a[href*="login.asp" i], a[href*="edit.incruit.com/login" i]'
+                );
+                if (loginEl && normalizeText(loginEl.textContent).includes('로그인')) {{
+                    loginTarget = 'https://edit.incruit.com/login/login.asp?gotoURL=' + encodedReturn;
+                }}
+            }}
+
+            if (loginTarget) {{
+                sessionStorage.setItem(LOGIN_REDIRECT_KEY, '1');
+                showToast('비로그인 상태가 감지되어 로그인 화면으로 이동합니다.');
+                window.location.href = loginTarget;
+            }}
+        }} catch (_err) {{
+            // 스토리지 접근 제한 시 기존 흐름을 유지합니다.
+        }}
+    }}
+
     function runLifecycleTick() {{
         extendSessionCookies();
         trySocialSilentRefresh();
@@ -395,6 +455,7 @@ pub fn build_injection_script(
     function bootstrap() {{
         bindSubmitDetection();
         runLifecycleTick();
+        setTimeout(tryRedirectToLoginIfLoggedOut, 450);
 
         // 동적 모달/SPA 렌더링 감시용 MutationObserver 등록
         if (document.documentElement) {{
@@ -436,6 +497,7 @@ mod tests {
         assert!(script.contains("\"socialProvider\":\"KAKAO\""));
         assert!(script.contains("2592000"));
         assert!(script.contains("__silent_login_tried__"));
+        assert!(script.contains("__jobpilot_login_redirected__"));
         assert!(script.contains("app://job-applied"));
         assert!(script.contains("event.isTrusted"));
     }

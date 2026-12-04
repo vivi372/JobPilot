@@ -100,6 +100,8 @@ export interface CrawlJobsParams {
   profile_id: number;
 }
 
+import type { WebviewBounds } from "./settings";
+
 /**
  * `open_job_webview` IPC 커맨드 호출 시 전달하는 인앱 웹뷰 공고 열기 파라미터 인터페이스.
  */
@@ -110,6 +112,8 @@ export interface OpenJobWebviewParams {
   url: string;
   /** 자동 선택할 매핑 이력서 제목 (선택) */
   resume_title?: string | null;
+  /** 우측 60% 스플릿 영역 임베디드 좌표/크기 */
+  bounds: WebviewBounds;
 }
 
 /**
@@ -194,8 +198,8 @@ export interface JobStoreActions {
   fetchJobs: (profileId: number) => Promise<void>;
   /** 지정된 프로필 기준으로 3사 크롤링 및 RRF 랭킹 파이프라인을 실행한다. */
   crawlJobs: (profileId: number) => Promise<CrawlAndRankSummary>;
-  /** 공고를 지원 검토용 활성 세션으로 등록하고 외부 브라우저 실행을 요청한다. */
-  openJobForApply: (jobId: number) => Promise<void>;
+  /** 공고를 지원 검토용 활성 세션으로 등록하고 인앱 스플릿 웹뷰 실행을 요청한다. */
+  openJobForApply: (jobId: number, bounds?: WebviewBounds) => Promise<void>;
   /** 공고의 진행 상태를 수동으로 변경하고 인메모리 목록을 불변 갱신한다. */
   updateJobStatus: (jobId: number, status: UpdatableJobStatus) => Promise<void>;
   /** `job-status-changed` 이벤트 수신 시 인메모리 공고 상태를 `'APPLIED'`로 불변 갱신한다. */
@@ -237,8 +241,8 @@ export interface UseJobPostingsResult {
   refreshJobs: () => Promise<void>;
   /** 현재 활성 프로필 기준으로 공고 수집을 실행한 뒤 목록을 갱신하는 함수 */
   triggerCrawl: () => Promise<CrawlAndRankSummary | null>;
-  /** 특정 공고의 지원용 브라우저 열기 및 활성 세션 등록을 수행하는 함수 */
-  openJobForApply: (jobId: number) => Promise<void>;
+  /** 특정 공고의 지원용 인앱 스플릿 웹뷰 열기 및 활성 세션 등록을 수행하는 함수 */
+  openJobForApply: (jobId: number, bounds?: WebviewBounds) => Promise<void>;
   /** 특정 공고의 지원 상태를 변경하는 함수 */
   updateJobStatus: (jobId: number, status: UpdatableJobStatus) => Promise<void>;
   /** 채용 플랫폼 필터를 변경하는 함수 */

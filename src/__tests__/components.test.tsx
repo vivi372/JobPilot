@@ -225,7 +225,9 @@ function setupMockIpc(
       }
 
       case "open_social_auth_webview":
-      case "unlink_social_session": {
+      case "unlink_social_session":
+      case "update_webview_bounds":
+      case "close_webview": {
         return undefined;
       }
 
@@ -459,17 +461,26 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
       fireEvent.click(applyButton);
     });
 
-    expect(ctx.openJobForApplyPayloads).toHaveLength(1);
+    await waitFor(() => {
+      expect(ctx.openJobForApplyPayloads).toHaveLength(1);
+    });
     expect(ctx.openJobForApplyPayloads[0]).toMatchObject({ job_id: 101 });
 
+    let updatedTargetCard = targetCard;
     await waitFor(() => {
-      expect(targetCard.getAttribute("data-job-status")).toBe("VIEWED");
-      expect(targetCard.className).toContain("border-blue-500/50");
-      expect(within(targetCard).getByText("검토 중")).not.toBeNull();
+      updatedTargetCard = container.querySelector(
+        'article[data-job-id="101"]',
+      ) as HTMLElement;
+      expect(updatedTargetCard).not.toBeNull();
+      expect(updatedTargetCard.getAttribute("data-job-status")).toBe("VIEWED");
+      expect(updatedTargetCard.className).toContain("border-blue-500/50");
+      expect(within(updatedTargetCard).getByText("검토 중")).not.toBeNull();
     });
 
     // 3) [패스] 클릭 -> `update_job_status` (`PASS`) 호출, 카드 즉시 숨김, 하단 Undo 토스트 표시 후 [되돌리기]로 복원된다.
-    const passButton = within(targetCard).getByRole("button", { name: "패스" });
+    const passButton = within(updatedTargetCard).getByRole("button", {
+      name: "패스",
+    });
     await act(async () => {
       fireEvent.click(passButton);
     });

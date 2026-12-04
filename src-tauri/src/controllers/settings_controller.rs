@@ -6,7 +6,8 @@ use crate::models::{normalize_linked_social_provider, AppSettings};
 use crate::repositories::{DbPool, SettingsRepository};
 use crate::utils::error_util::AppErrorResponse;
 use crate::utils::trace_util;
-use crate::webview::auth_webview_manager::open_social_auth_webview_window;
+use crate::webview::auth_webview_manager::open_social_auth_webview_embedded;
+use crate::webview::WebviewBounds;
 
 /// 프론트엔드 `save_settings` IPC 호출 시 전달되는 전역 설정 저장 DTO.
 #[derive(Debug, Clone, Deserialize)]
@@ -75,19 +76,26 @@ pub fn save_settings(
         .map_err(AppErrorResponse::from)
 }
 
-/// 카카오 또는 네이버 사전 세션 연동용 소형 인증 웹뷰(`500x650`)를 여는 Tauri IPC 커맨드입니다.
+/// 카카오 또는 네이버 사전 세션 연동용 인앱 오버레이 웹뷰(`social-auth-webview`)를 여는 Tauri IPC 커맨드입니다.
 #[tauri::command(rename_all = "snake_case")]
-#[tracing::instrument(skip(app_handle, db_pool, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+#[tracing::instrument(skip(app_handle, db_pool, bounds, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
 pub fn open_social_auth_webview(
     app_handle: tauri::AppHandle,
     db_pool: tauri::State<'_, DbPool>,
     provider: String,
+    bounds: WebviewBounds,
     trace_id: Option<String>,
 ) -> Result<(), AppErrorResponse> {
     let resolved_trace_id = trace_util::resolve_trace_id(trace_id.as_deref());
     tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
 
-    open_social_auth_webview_window(&app_handle, db_pool.inner().clone(), &provider, &resolved_trace_id)
+    open_social_auth_webview_embedded(
+        &app_handle,
+        db_pool.inner().clone(),
+        &provider,
+        &bounds,
+        &resolved_trace_id,
+    )
 }
 
 /// 연동된 소셜 계정 세션을 해제(`"NONE"`으로 초기화)하는 Tauri IPC 커맨드입니다.
