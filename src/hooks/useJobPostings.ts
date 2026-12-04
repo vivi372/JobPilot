@@ -2,6 +2,7 @@ import { useCallback, useEffect } from "react";
 import { useJobStore, useProfileStore } from "../store";
 import type {
   CrawlAndRankSummary,
+  JobAppliedPayload,
   JobStatusChangedPayload,
   UseJobPostingsResult,
 } from "../types";
@@ -37,6 +38,12 @@ export function useJobPostings(): UseJobPostingsResult {
     useJobStore
       .getState()
       .onJobStatusChanged(payload.job_id, payload.new_status);
+  });
+
+  useTauriEvent<JobAppliedPayload>("app://job-applied", (payload) => {
+    if (typeof payload?.jobId === "number") {
+      useJobStore.getState().onJobStatusChanged(payload.jobId, "APPLIED");
+    }
   });
 
   useEffect(() => {

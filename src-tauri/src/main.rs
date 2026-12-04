@@ -16,8 +16,10 @@ pub mod models;
 pub mod helpers;
 /// 공통 에러 빌더 및 분산 추적 로깅 유틸리티 계층.
 pub mod utils;
+/// Tauri v2 인앱 웹뷰(공고 지원 및 소셜 사전 인증) 관리 계층.
+pub mod webview;
 
-use tauri::Manager;
+use tauri::{Listener, Manager};
 
 /// JobPilot Tauri 애플리케이션의 로깅 인프라 및 SQLite 데이터베이스를 초기화하고 데스크톱 런타임을 실행합니다.
 ///
@@ -62,6 +64,7 @@ fn main() {
 
             let db_pool_for_service = db_pool.clone();
             let db_pool_for_axum = db_pool.clone();
+            let db_pool_for_webview_event = db_pool.clone();
             app.manage(db_pool);
 
             // 네트워크 호출 없이 공고 수집·필터·RRF 랭킹 오케스트레이션 서비스를 초기화해 Tauri 상태에 등록합니다.
@@ -113,6 +116,41 @@ fn main() {
                 "SQLite 데이터베이스 연결 풀, CrawlService, LlmService 및 SessionService/Axum 서버 등록을 완료했습니다."
             );
 
+            // 인앱 공고 웹뷰에서 사용자가 최종 제출 시 방출하는 `app://job-applied` 이벤트를 수신해 SQLite 상태를 `APPLIED`로 영속화합니다.
+            app.listen("app://job-applied", move |event| {
+                let Ok(payload) = serde_json::from_str::<serde_json::Value>(event.payload()) else {
+                    return;
+                };
+                let Some(job_id) = payload
+                    .get("jobId")
+                    .or_else(|| payload.get("job_id"))
+                    .and_then(|v| v.as_i64())
+                else {
+                    return;
+                };
+                let event_trace_id = utils::trace_util::generate_trace_id();
+                if let Err(err) = repositories::JobRepository::update_job_status(
+                    &db_pool_for_webview_event,
+                    job_id,
+                    models::JobStatus::APPLIED,
+                    None,
+                    &event_trace_id,
+                ) {
+                    tracing::error!(
+                        trace_id = %event_trace_id,
+                        job_id = job_id,
+                        error = %err,
+                        "인앱 웹뷰 지원 완료(app://job-applied) DB 상태 갱신에 실패했습니다."
+                    );
+                } else {
+                    tracing::info!(
+                        trace_id = %event_trace_id,
+                        job_id = job_id,
+                        "인앱 웹뷰 지원 완료(app://job-applied) DB 상태를 APPLIED로 갱신했습니다."
+                    );
+                }
+            });
+
             // Windows 11 포커싱 시 시스템 강조색(파란색)으로 타이틀바가 변하지 않도록 검은색 캡션을 강제 적용합니다.
             #[cfg(target_os = "windows")]
             if let Some(main_window) = app.get_webview_window("main") {
@@ -129,9 +167,12 @@ fn main() {
             controllers::profile_controller::save_profile,
             controllers::settings_controller::get_settings,
             controllers::settings_controller::save_settings,
+            controllers::settings_controller::open_social_auth_webview,
+            controllers::settings_controller::unlink_social_session,
             controllers::job_controller::get_job_postings,
             controllers::job_controller::crawl_jobs,
             controllers::job_controller::open_job_for_apply,
+            controllers::job_controller::open_job_webview,
             controllers::job_controller::open_external_url,
             controllers::job_controller::update_job_status,
         ])

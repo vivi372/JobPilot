@@ -16,6 +16,7 @@ export type {
   CrawlAndRankSummary,
   CrawlJobsParams,
   GetJobPostingsParams,
+  JobAppliedPayload,
   JobPlatform,
   JobPostingCard,
   JobSortOrder,
@@ -26,6 +27,7 @@ export type {
   JobStoreActions,
   JobStoreState,
   OpenJobForApplyParams,
+  OpenJobWebviewParams,
   PlatformType,
   UpdatableJobStatus,
   UpdateJobStatusParams,
@@ -43,8 +45,11 @@ export type {
 } from "./profile";
 export type {
   AppSettings,
+  LinkedSocialProvider,
+  OpenSocialAuthWebviewParams,
   RecommendBlacklistParams,
   SaveSettingsParams,
+  SessionLinkedPayload,
   SettingsStore,
   SettingsStoreActions,
   SettingsStoreState,

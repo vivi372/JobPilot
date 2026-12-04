@@ -5,10 +5,11 @@ use std::str::FromStr;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::models::{ActiveJobSession, CrawlAndRankSummary, JobPosting, JobStatus};
-use crate::repositories::{DbPool, JobRepository, ProfileRepository};
+use crate::repositories::{DbPool, JobRepository, ProfileRepository, SettingsRepository};
 use crate::services::{CrawlService, SessionService};
 use crate::utils::error_util::{AppDomain, AppErrorResponse, UxTag};
 use crate::utils::trace_util;
+use crate::webview::job_webview_manager::open_job_webview_window;
 
 /// 특정 직무 프로필의 수집된 공고 목록을 플랫폼·상태 필터 및 정렬 기준에 따라 조회하는 Tauri IPC 커맨드입니다.
 #[tauri::command(rename_all = "snake_case")]
@@ -139,6 +140,78 @@ pub async fn open_job_for_apply(
         })?;
 
     Ok(())
+}
+
+/// 선택한 공고를 인앱 웹뷰(`job-webview-{job_id}`)로 열고, 상태를 `VIEWED`로 갱신하며 30일 쿠키 연장·소셜 재인증·이력서 자동 선택 스크립트를 주입하는 Tauri IPC 커맨드입니다.
+#[tauri::command(rename_all = "snake_case")]
+#[tracing::instrument(skip(app_handle, db_pool, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+pub async fn open_job_webview(
+    app_handle: tauri::AppHandle,
+    db_pool: tauri::State<'_, DbPool>,
+    job_id: i64,
+    url: String,
+    resume_title: Option<String>,
+    trace_id: Option<String>,
+) -> Result<(), AppErrorResponse> {
+    let resolved_trace_id = trace_util::resolve_trace_id(trace_id.as_deref());
+    tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+    let job = JobRepository::get_job_by_id_or_not_found(&db_pool, job_id, &resolved_trace_id)
+        .map_err(AppErrorResponse::from)?;
+
+    let explicit_resume = resume_title
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+
+    let resolved_resume = match explicit_resume {
+        Some(title) => Some(title),
+        None => match job.profile_id {
+            Some(pid) => ProfileRepository::get_profile_by_id(&db_pool, pid, &resolved_trace_id)
+                .map_err(AppErrorResponse::from)?
+                .and_then(|prof| match job.platform.as_str() {
+                    "SARAMIN" => prof.saramin_resume_title,
+                    "JOBKOREA" => prof.jobkorea_resume_title,
+                    "INCRUIT" => prof.incruit_resume_title,
+                    _ => None,
+                }),
+            None => None,
+        },
+    };
+
+    let linked_social_provider = SettingsRepository::get_settings(&db_pool, &resolved_trace_id)
+        .map(|settings| settings.linked_social_provider)
+        .unwrap_or_else(|_| "NONE".to_string());
+
+    if job.status == JobStatus::NEW {
+        JobRepository::update_job_status(
+            &db_pool,
+            job_id,
+            JobStatus::VIEWED,
+            None,
+            &resolved_trace_id,
+        )
+        .map_err(AppErrorResponse::from)?;
+    }
+
+    let target_url = if url.trim().is_empty() {
+        job.detail_url.as_str()
+    } else {
+        url.trim()
+    };
+
+    open_job_webview_window(
+        &app_handle,
+        job_id,
+        &job.company_name,
+        &job.title,
+        target_url,
+        &job.platform,
+        resolved_resume.as_deref(),
+        &linked_social_provider,
+        &resolved_trace_id,
+    )
 }
 
 /// 특정 공고의 지원 진행 상태(`NEW`, `VIEWED`, `APPLIED`, `PASS`)를 수동 변경하는 Tauri IPC 커맨드입니다.

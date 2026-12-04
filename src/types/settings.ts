@@ -1,4 +1,25 @@
 /**
+ * 인앱 웹뷰 세션 유지 및 소셜 자동 재인증에 연동된 소셜 계정 제공자 타입.
+ */
+export type LinkedSocialProvider = "NONE" | "KAKAO" | "NAVER";
+
+/**
+ * `app://session-linked` Tauri 네이티브 이벤트 페이로드 인터페이스.
+ */
+export interface SessionLinkedPayload {
+  /** 연동이 완료된 소셜 계정 제공자 */
+  provider: LinkedSocialProvider;
+}
+
+/**
+ * `open_social_auth_webview` IPC 커맨드 호출 파라미터 인터페이스.
+ */
+export interface OpenSocialAuthWebviewParams {
+  /** 로그인 팝업을 열 소셜 제공자 (`"KAKAO"` | `"NAVER"`) */
+  provider: Exclude<LinkedSocialProvider, "NONE">;
+}
+
+/**
  * 앱 전역 설정(`app_settings`) 단일 행 엔티티 인터페이스.
  */
 export interface AppSettings {
@@ -10,6 +31,8 @@ export interface AppSettings {
   blacklist_keywords: string[];
   /** 공고 필터링 및 선호도 평가에 사용할 선호 근무 지역 목록 */
   preferred_locations: string[];
+  /** 인앱 웹뷰 세션 유지용 연동 소셜 계정 (`"NONE"` | `"KAKAO"` | `"NAVER"`) */
+  linked_social_provider?: LinkedSocialProvider;
   /** 설정 마지막 수정 시각 문자열 */
   updated_at?: string | null;
 }

@@ -29,4 +29,4 @@ pub use ranking_models::{CrawlAndRankSummary, QueryCrawlResult, RankedJobCandida
 #[allow(unused_imports)] // Task 07~08 Axum 세션 컨트롤러·Tauri IPC 계층에서 사용 예정
 pub use session_models::{ActiveJobSession, ApplyCompletedRequest, ApplyCompletedResponse};
 #[allow(unused_imports)] // Task 05~08 설정·필터·컨트롤러 계층에서 사용 예정
-pub use settings::AppSettings;
+pub use settings::{normalize_linked_social_provider, AppSettings};

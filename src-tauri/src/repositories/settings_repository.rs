@@ -2,7 +2,7 @@
 
 use rusqlite::OptionalExtension;
 
-use crate::models::AppSettings;
+use crate::models::{normalize_linked_social_provider, AppSettings};
 use crate::repositories::{
     db_not_found, db_query_error, deserialize_string_vec, lock_conn, log_sql,
     serialize_string_vec, DbPool,
@@ -14,6 +14,7 @@ use crate::utils::trace_util;
 #[allow(clippy::type_complexity)] // models/ 외부에 SQLite 행 구조체 선언을 피하기 위해 튜플 별칭 사용
 type RawSettingsTuple = (
     i64,
+    Option<String>,
     Option<String>,
     Option<String>,
     Option<String>,
@@ -33,6 +34,7 @@ fn extract_raw_settings(row: &rusqlite::Row<'_>) -> Result<RawSettingsTuple, rus
         row.get(2)?,
         row.get(3)?,
         row.get(4)?,
+        row.get(5)?,
     ))
 }
 
@@ -49,6 +51,7 @@ fn map_raw_settings(raw: RawSettingsTuple, trace_id: &str) -> Result<AppSettings
         gemini_api_key,
         blacklist_keywords_json,
         preferred_locations_json,
+        linked_social_provider_raw,
         updated_at,
     ) = raw;
 
@@ -56,12 +59,17 @@ fn map_raw_settings(raw: RawSettingsTuple, trace_id: &str) -> Result<AppSettings
         deserialize_string_vec(blacklist_keywords_json, "blacklist_keywords", trace_id)?;
     let preferred_locations =
         deserialize_string_vec(preferred_locations_json, "preferred_locations", trace_id)?;
+    let linked_social_provider = linked_social_provider_raw
+        .as_deref()
+        .map(normalize_linked_social_provider)
+        .unwrap_or_else(|| "NONE".to_string());
 
     Ok(AppSettings {
         id,
         gemini_api_key,
         blacklist_keywords,
         preferred_locations,
+        linked_social_provider,
         updated_at,
     })
 }
@@ -84,7 +92,7 @@ impl SettingsRepository {
         let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
         tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
 
-        let sql = "SELECT id, gemini_api_key, blacklist_keywords, preferred_locations, updated_at FROM app_settings WHERE id = 1";
+        let sql = "SELECT id, gemini_api_key, blacklist_keywords, preferred_locations, linked_social_provider, updated_at FROM app_settings WHERE id = 1";
         let empty_params: [&dyn std::fmt::Debug; 0] = [];
         log_sql(&resolved_trace_id, sql, &empty_params);
 
@@ -136,7 +144,8 @@ impl SettingsRepository {
             &resolved_trace_id,
         )?;
 
-        let sql = "UPDATE app_settings SET gemini_api_key = ?1, blacklist_keywords = ?2, preferred_locations = ?3, updated_at = CURRENT_TIMESTAMP WHERE id = ?4";
+        let normalized_social = normalize_linked_social_provider(&settings.linked_social_provider);
+        let sql = "UPDATE app_settings SET gemini_api_key = ?1, blacklist_keywords = ?2, preferred_locations = ?3, linked_social_provider = ?4, updated_at = CURRENT_TIMESTAMP WHERE id = ?5";
         log_sql(
             &resolved_trace_id,
             sql,
@@ -144,6 +153,7 @@ impl SettingsRepository {
                 &settings.gemini_api_key,
                 &blacklist_json,
                 &preferred_json,
+                &normalized_social,
                 &settings.id,
             ],
         );
@@ -156,6 +166,7 @@ impl SettingsRepository {
                     &settings.gemini_api_key,
                     &blacklist_json,
                     &preferred_json,
+                    &normalized_social,
                     settings.id,
                 ],
             )
@@ -175,6 +186,42 @@ impl SettingsRepository {
         }
 
         Ok(())
+    }
+
+    /// `app_settings.linked_social_provider` 값만 단독 갱신하고 정규화된 제공자 문자열을 반환합니다.
+    #[allow(clippy::result_large_err)]
+    #[tracing::instrument(skip(conn, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+    pub fn update_linked_social_provider(
+        conn: &DbPool,
+        provider: &str,
+        trace_id: &str,
+    ) -> Result<String, AppError> {
+        let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
+        tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+        let normalized = normalize_linked_social_provider(provider);
+        let sql = "UPDATE app_settings SET linked_social_provider = ?1, updated_at = CURRENT_TIMESTAMP WHERE id = 1";
+        log_sql(&resolved_trace_id, sql, &[&normalized]);
+
+        let guard = lock_conn(conn, &resolved_trace_id)?;
+        let rows_affected = guard
+            .execute(sql, rusqlite::params![&normalized])
+            .map_err(|err| {
+                db_query_error(
+                    format!("연동 소셜 계정 갱신에 실패했습니다: {err}"),
+                    &resolved_trace_id,
+                    err,
+                )
+            })?;
+
+        if rows_affected == 0 {
+            return Err(db_not_found(
+                "전역 설정 행(id=1)을 찾을 수 없습니다.",
+                &resolved_trace_id,
+            ));
+        }
+
+        Ok(normalized)
     }
 }
 
@@ -251,6 +298,7 @@ mod tests {
             gemini_api_key: Some("AIza-test-key-12345".to_string()),
             blacklist_keywords: vec!["국비".to_string(), "SI파견".to_string()],
             preferred_locations: vec!["서울".to_string(), "판교".to_string(), "재택".to_string()],
+            linked_social_provider: "KAKAO".to_string(),
             updated_at: None,
         };
 
@@ -284,6 +332,7 @@ mod tests {
             gemini_api_key: None,
             blacklist_keywords: vec!["국비".to_string()],
             preferred_locations: vec!["서울".to_string()],
+            linked_social_provider: "NONE".to_string(),
             updated_at: None,
         };
 
@@ -366,6 +415,7 @@ mod tests {
                 gemini_api_key: Some("unmasked-secret-key-999".to_string()),
                 blacklist_keywords: vec!["국비".to_string()],
                 preferred_locations: vec!["서울".to_string()],
+                linked_social_provider: "NONE".to_string(),
                 updated_at: None,
             };
 
@@ -399,7 +449,7 @@ mod tests {
             "마스킹 없는 바인딩 파라미터가 로그에 포함되어야 합니다:\n{output}"
         );
         assert!(
-            output.contains("SELECT id, gemini_api_key, blacklist_keywords, preferred_locations, updated_at FROM app_settings WHERE id = 1"),
+            output.contains("SELECT id, gemini_api_key, blacklist_keywords, preferred_locations, linked_social_provider, updated_at FROM app_settings WHERE id = 1"),
             "SELECT SQL 전문이 로그에 포함되어야 합니다:\n{output}"
         );
         // 두 번째 호출(빈 trace_id)에서도 유효한 UUID v4가 db::query DEBUG 로그에 기록되었는지 확인합니다.

@@ -19,6 +19,23 @@ pub struct AppSettings {
     pub blacklist_keywords: Vec<String>,
     /// 사용자가 선호하는 근무 지역 목록(DB: JSON TEXT).
     pub preferred_locations: Vec<String>,
+    /// 세션 유지 및 소셜 자동 재인증에 연동된 소셜 계정 제공자(`"NONE"` | `"KAKAO"` | `"NAVER"`).
+    #[serde(default = "default_linked_social_provider")]
+    pub linked_social_provider: String,
     /// 설정 마지막 수정 시각(SQLite `CURRENT_TIMESTAMP` 문자열).
     pub updated_at: Option<String>,
+}
+
+/// 연동된 소셜 계정 제공자 기본값(`"NONE"`)을 반환합니다.
+pub fn default_linked_social_provider() -> String {
+    "NONE".to_string()
+}
+
+/// 소셜 계정 제공자 문자열을 `"NONE"`, `"KAKAO"`, `"NAVER"` 중 하나로 정규화합니다.
+pub fn normalize_linked_social_provider(raw: &str) -> String {
+    match raw.trim().to_ascii_uppercase().as_str() {
+        "KAKAO" => "KAKAO".to_string(),
+        "NAVER" => "NAVER".to_string(),
+        _ => "NONE".to_string(),
+    }
 }

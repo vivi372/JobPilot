@@ -61,9 +61,12 @@ export function App() {
 
   const {
     settings,
+    recommendedBlacklist,
+    isRecommendingBlacklist,
     isSaving: isSavingSettings,
     error: settingsError,
     saveSettings,
+    recommendBlacklist,
   } = useAppSettings(true);
 
   const {
@@ -423,8 +426,11 @@ export function App() {
           onSaveProfile={saveProfile}
           onGenerateKeywords={generateKeywords}
           settings={settings}
+          recommendedBlacklist={recommendedBlacklist}
+          isRecommendingBlacklist={isRecommendingBlacklist}
           isSavingSettings={isSavingSettings}
           onSaveSettings={saveSettings}
+          onRecommendBlacklist={recommendBlacklist}
         />
       }
       undoToast={

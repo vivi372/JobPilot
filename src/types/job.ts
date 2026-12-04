@@ -101,6 +101,18 @@ export interface CrawlJobsParams {
 }
 
 /**
+ * `open_job_webview` IPC 커맨드 호출 시 전달하는 인앱 웹뷰 공고 열기 파라미터 인터페이스.
+ */
+export interface OpenJobWebviewParams {
+  /** 인앱 웹뷰로 열고 상태를 갱신할 공고 ID */
+  job_id: number;
+  /** 열람할 공고 상세 URL */
+  url: string;
+  /** 자동 선택할 매핑 이력서 제목 (선택) */
+  resume_title?: string | null;
+}
+
+/**
  * `open_job_for_apply` IPC 커맨드 호출 시 전달하는 활성 공고 등록 파라미터 인터페이스.
  */
 export interface OpenJobForApplyParams {
@@ -134,6 +146,14 @@ export interface CrawlAndRankSummary {
   inserted_count: number;
   /** 기존 공고 중 최신 정보로 갱신된 건수 (`APPLIED` 제외) */
   updated_count: number;
+}
+
+/**
+ * 인앱 웹뷰에서 사용자가 최종 제출 버튼을 직접 클릭했을 때 방출되는 `app://job-applied` 이벤트 페이로드.
+ */
+export interface JobAppliedPayload {
+  /** 지원 완료 처리된 채용 공고 ID */
+  jobId: number;
 }
 
 /**

@@ -123,6 +123,7 @@ interface MockIpcContext {
   saveSettingsPayloads: Array<Record<string, unknown>>;
   generateKeywordsQueue: Array<Promise<string[]> | string[]>;
   capturedStatusListeners: Array<EventCallback<JobStatusChangedPayload>>;
+  eventListeners: Map<string, Array<EventCallback<unknown>>>;
 }
 
 function setupMockIpc(
@@ -178,9 +179,13 @@ function setupMockIpc(
     saveSettingsPayloads: [],
     generateKeywordsQueue: [],
     capturedStatusListeners: [],
+    eventListeners: new Map(),
   };
 
   mockedListen.mockImplementation(async (eventName, callback) => {
+    const existing = ctx.eventListeners.get(eventName) ?? [];
+    existing.push(callback as EventCallback<unknown>);
+    ctx.eventListeners.set(eventName, existing);
     if (eventName === "job-status-changed") {
       ctx.capturedStatusListeners.push(
         callback as EventCallback<JobStatusChangedPayload>,
@@ -214,8 +219,13 @@ function setupMockIpc(
         });
       }
 
-      case "open_job_for_apply": {
+      case "open_job_webview": {
         ctx.openJobForApplyPayloads.push(args);
+        return undefined;
+      }
+
+      case "open_social_auth_webview":
+      case "unlink_social_session": {
         return undefined;
       }
 
@@ -866,5 +876,89 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
     expect(
       within(drawer).getByRole("button", { name: "단순유지보수 블랙리스트 삭제" }),
     ).not.toBeNull();
+  });
+
+  it("Scenario 8 (Task 11 & 12): 소셜 세션 연동 팝업 호출, app://session-linked 실시간 뱃지 갱신, 연동 해제 및 app://job-applied 반영이 동작한다", async () => {
+    const ctx = setupMockIpc();
+
+    const { container } = render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText("시니어 백엔드 엔지니어")).not.toBeNull();
+    });
+
+    // 1) 설정 드로어 -> 시스템 설정 탭에서 [카카오로 세션 연동] 클릭
+    fireEvent.click(screen.getByRole("button", { name: "설정" }));
+    const drawer = screen.getByRole("dialog", { name: "JobPilot 환경 설정" });
+    fireEvent.click(within(drawer).getByRole("tab", { name: "시스템 설정" }));
+
+    fireEvent.click(
+      within(drawer).getByRole("button", { name: /카카오로 세션 연동/ }),
+    );
+
+    await waitFor(() => {
+      expect(
+        mockedInvoke.mock.calls.some(
+          ([cmd, args]) =>
+            cmd === "open_social_auth_webview" &&
+            (args as { provider?: string })?.provider === "KAKAO",
+        ),
+      ).toBe(true);
+    });
+
+    // 2) app://session-linked 이벤트 수신 시 완료 뱃지 실시간 렌더링
+    const sessionListeners = ctx.eventListeners.get("app://session-linked") ?? [];
+    expect(sessionListeners.length).toBeGreaterThan(0);
+    act(() => {
+      for (const listener of sessionListeners) {
+        listener({
+          event: "app://session-linked",
+          id: 901,
+          payload: { provider: "KAKAO" },
+        });
+      }
+    });
+
+    await waitFor(() => {
+      expect(
+        within(drawer).getByText("카카오 계정 세션 설정 완료 (30일 유지)"),
+      ).not.toBeNull();
+    });
+
+    // 3) [연동 해제] 클릭 시 NONE 상태로 복구
+    fireEvent.click(within(drawer).getByRole("button", { name: /연동 해제/ }));
+
+    await waitFor(() => {
+      expect(
+        within(drawer).getByRole("button", { name: /카카오로 세션 연동/ }),
+      ).not.toBeNull();
+    });
+
+    // 4) app://job-applied 네이티브 이벤트 수신 시 메인 피드 카드가 즉시 APPLIED로 갱신된다.
+    const appliedListeners = ctx.eventListeners.get("app://job-applied") ?? [];
+    expect(appliedListeners.length).toBeGreaterThan(0);
+    act(() => {
+      for (const listener of appliedListeners) {
+        listener({
+          event: "app://job-applied",
+          id: 902,
+          payload: { jobId: 101 },
+        });
+      }
+    });
+
+    await waitFor(() => {
+      expect(
+        useJobStore.getState().jobs.find((job) => job.id === 101)?.status,
+      ).toBe("APPLIED");
+    });
+
+    await waitFor(() => {
+      const targetCard = container.querySelector(
+        'article[data-job-id="101"]',
+      ) as HTMLElement | null;
+      expect(targetCard).not.toBeNull();
+      expect(targetCard?.getAttribute("data-job-status")).toBe("APPLIED");
+    });
   });
 });

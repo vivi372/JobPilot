@@ -274,8 +274,12 @@ describe("Zustand stores", () => {
       mockedInvoke.mockResolvedValueOnce(undefined);
       await useJobStore.getState().openJobForApply(1);
 
-      expect(mockedInvoke.mock.calls[0]?.[0]).toBe("open_job_for_apply");
-      expect(mockedInvoke.mock.calls[0]?.[1]).toMatchObject({ job_id: 1 });
+      expect(mockedInvoke.mock.calls[0]?.[0]).toBe("open_job_webview");
+      expect(mockedInvoke.mock.calls[0]?.[1]).toMatchObject({
+        job_id: 1,
+        url: job1.detail_url,
+        resume_title: null,
+      });
 
       const nextState = useJobStore.getState();
       expect(nextState.activeJobId).toBe(1);

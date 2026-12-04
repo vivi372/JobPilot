@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
     gemini_api_key TEXT,
     blacklist_keywords TEXT NOT NULL DEFAULT '["국비","KDT","부트캠프","교육생","훈련생","무료교육","취업연계","파견","상주"]',
     preferred_locations TEXT NOT NULL DEFAULT '["서울","경기"]',
+    linked_social_provider TEXT NOT NULL DEFAULT 'NONE',
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -113,10 +114,73 @@ pub fn initialize_database(conn: &rusqlite::Connection, trace_id: &str) -> Resul
         ))
     })?;
 
+    ensure_app_settings_linked_social_column(conn, &resolved_trace_id)?;
+
     tracing::info!(
         trace_id = %resolved_trace_id,
         "SQLite 데이터베이스 스키마 마이그레이션을 완료했습니다."
     );
+    Ok(())
+}
+
+/// 기존 DB에 `app_settings.linked_social_provider` 컬럼이 없을 경우 멱등하게 추가합니다.
+#[allow(clippy::result_large_err)]
+fn ensure_app_settings_linked_social_column(
+    conn: &rusqlite::Connection,
+    trace_id: &str,
+) -> Result<(), AppError> {
+    let mut stmt = conn
+        .prepare("PRAGMA table_info(app_settings)")
+        .map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("app_settings 스키마 점검에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })?;
+    let columns = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("app_settings 컬럼 목록 조회에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })?;
+
+    let mut has_column = false;
+    for col in columns {
+        if col.map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("app_settings 컬럼명 읽기에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })? == "linked_social_provider"
+        {
+            has_column = true;
+            break;
+        }
+    }
+
+    if !has_column {
+        conn.execute(
+            "ALTER TABLE app_settings ADD COLUMN linked_social_provider TEXT NOT NULL DEFAULT 'NONE'",
+            [],
+        )
+        .map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("linked_social_provider 컬럼 추가에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })?;
+    }
+
     Ok(())
 }
 

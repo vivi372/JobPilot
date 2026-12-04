@@ -6,15 +6,25 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Link2,
   Loader2,
   MapPin,
   Plus,
+  RefreshCw,
   ShieldCheck,
+  Unlink,
   Wand2,
   X,
 } from "lucide-react";
-import { extractErrorMessage } from "../../services/tauri-client";
-import type { AppSettings } from "../../types";
+import { useTauriEvent } from "../../hooks/useTauriEvent";
+import { extractErrorMessage, loggedInvoke } from "../../services/tauri-client";
+import { useSettingsStore } from "../../store";
+import type {
+  AppSettings,
+  LinkedSocialProvider,
+  OpenSocialAuthWebviewParams,
+  SessionLinkedPayload,
+} from "../../types";
 
 /**
  * 시스템 및 필터 설정 탭(`SystemSettingsTab`) 컴포넌트의 Props 인터페이스.
@@ -72,6 +82,11 @@ export function SystemSettingsTab({
   const [preferredLocations, setPreferredLocations] = useState<string[]>(
     () => settings?.preferred_locations ?? [],
   );
+  const [linkedSocialProvider, setLinkedSocialProvider] =
+    useState<LinkedSocialProvider>(
+      () => settings?.linked_social_provider ?? "NONE",
+    );
+  const [isLinkingSocial, setIsLinkingSocial] = useState(false);
 
   const [newBlacklistWord, setNewBlacklistWord] = useState("");
   const [newLocationWord, setNewLocationWord] = useState("");
@@ -107,7 +122,81 @@ export function SystemSettingsTab({
     setGeminiApiKey(settings.gemini_api_key ?? "");
     setBlacklistKeywords([...settings.blacklist_keywords]);
     setPreferredLocations([...settings.preferred_locations]);
+    setLinkedSocialProvider(settings.linked_social_provider ?? "NONE");
   }, [settings]);
+
+  // 인앱 소셜 인증 팝업(`social-auth-webview`)에서 로그인 완료 시 방출되는 네이티브 이벤트를 구독해 즉시 UI를 갱신한다.
+  useTauriEvent<SessionLinkedPayload>("app://session-linked", (payload) => {
+    const provider = payload?.provider;
+    if (provider !== "KAKAO" && provider !== "NAVER") {
+      return;
+    }
+
+    setLinkedSocialProvider(provider);
+    setIsLinkingSocial(false);
+    useSettingsStore.setState((state) => ({
+      settings: state.settings
+        ? { ...state.settings, linked_social_provider: provider }
+        : state.settings,
+    }));
+    setSaveFeedback({
+      type: "success",
+      message: `${provider === "KAKAO" ? "카카오" : "네이버"} 계정 세션이 성공적으로 연동되었습니다.`,
+    });
+  });
+
+  /**
+   * 카카오 또는 네이버 사전 세션 연동용 500x650 인증 팝업 웹뷰를 연다.
+   */
+  const handleOpenSocialAuth = async (
+    provider: Exclude<LinkedSocialProvider, "NONE">,
+  ) => {
+    setIsLinkingSocial(true);
+    setSaveFeedback(null);
+    try {
+      await loggedInvoke<void, OpenSocialAuthWebviewParams>(
+        "open_social_auth_webview",
+        { provider },
+      );
+    } catch (err: unknown) {
+      setIsLinkingSocial(false);
+      setSaveFeedback({
+        type: "error",
+        message: extractErrorMessage(
+          err,
+          "소셜 로그인 인증 창 열기에 실패했습니다.",
+        ),
+      });
+    }
+  };
+
+  /**
+   * 연동된 소셜 계정 세션을 해제(`"NONE"`)한다.
+   */
+  const handleUnlinkSocial = async () => {
+    setIsLinkingSocial(true);
+    setSaveFeedback(null);
+    try {
+      await loggedInvoke<void>("unlink_social_session");
+      setLinkedSocialProvider("NONE");
+      useSettingsStore.setState((state) => ({
+        settings: state.settings
+          ? { ...state.settings, linked_social_provider: "NONE" }
+          : state.settings,
+      }));
+      setSaveFeedback({
+        type: "success",
+        message: "연동된 소셜 계정 세션을 해제했습니다.",
+      });
+    } catch (err: unknown) {
+      setSaveFeedback({
+        type: "error",
+        message: extractErrorMessage(err, "소셜 계정 연동 해제에 실패했습니다."),
+      });
+    } finally {
+      setIsLinkingSocial(false);
+    }
+  };
 
   /**
    * 대기 중인 API Key 형식 검증 타이머가 있다면 취소한다.
@@ -246,6 +335,7 @@ export function SystemSettingsTab({
       gemini_api_key: trimmedKey || null,
       blacklist_keywords: blacklistKeywords,
       preferred_locations: preferredLocations,
+      linked_social_provider: linkedSocialProvider,
     };
 
     try {
@@ -530,6 +620,78 @@ export function SystemSettingsTab({
             추가
           </button>
         </div>
+      </div>
+
+      {/* 4. 세션 유지용 소셜 계정 연동 카드 */}
+      <div className="p-4 rounded-2xl bg-[#101C31] border border-[#1C3050] space-y-3">
+        <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+          <Link2 className="w-3.5 h-3.5 text-[#00D2FF]" />
+          <span>세션 유지용 소셜 계정 연동</span>
+        </div>
+        <p className="text-[11px] text-[#7D97BA]">
+          채용 사이트 로그인 세션 유지를 위해 사용할 소셜 계정을 1회 로그인해 두세요.
+        </p>
+
+        {linkedSocialProvider === "NONE" ? (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={isLinkingSocial}
+              onClick={() => handleOpenSocialAuth("KAKAO")}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FEE500] hover:bg-[#F5DC00] text-[#191919] text-xs font-bold transition-colors disabled:opacity-50"
+            >
+              {isLinkingSocial ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <span>🟡</span>
+              )}
+              <span>카카오로 세션 연동</span>
+            </button>
+            <button
+              type="button"
+              disabled={isLinkingSocial}
+              onClick={() => handleOpenSocialAuth("NAVER")}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#03C75A] hover:bg-[#02B350] text-white text-xs font-bold transition-colors disabled:opacity-50"
+            >
+              {isLinkingSocial ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <span>🟢</span>
+              )}
+              <span>네이버로 세션 연동</span>
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>
+                {linkedSocialProvider === "KAKAO" ? "카카오" : "네이버"} 계정 세션
+                설정 완료 (30일 유지)
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={isLinkingSocial}
+                onClick={() => handleOpenSocialAuth(linkedSocialProvider)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#162744] hover:bg-[#1E345A] text-[11px] font-semibold text-slate-200 disabled:opacity-50"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>재로그인</span>
+              </button>
+              <button
+                type="button"
+                disabled={isLinkingSocial}
+                onClick={handleUnlinkSocial}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-[11px] font-semibold text-rose-300 disabled:opacity-50"
+              >
+                <Unlink className="w-3 h-3" />
+                <span>연동 해제</span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 전역 설정 저장 결과 배너 */}

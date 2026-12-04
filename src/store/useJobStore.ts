@@ -8,7 +8,7 @@ import type {
   JobSortOrder,
   JobStatusType,
   JobStore,
-  OpenJobForApplyParams,
+  OpenJobWebviewParams,
   PlatformType,
   UpdatableJobStatus,
   UpdateJobStatusParams,
@@ -110,10 +110,13 @@ export const useJobStore = create<JobStore>()((set, get) => ({
    */
   openJobForApply: async (jobId: number): Promise<void> => {
     set({ error: null });
+    const targetJob = get().jobs.find((job) => job.id === jobId);
 
     try {
-      await loggedInvoke<void, OpenJobForApplyParams>("open_job_for_apply", {
+      await loggedInvoke<void, OpenJobWebviewParams>("open_job_webview", {
         job_id: jobId,
+        url: targetJob?.detail_url ?? "",
+        resume_title: null,
       });
 
       set((state) => ({

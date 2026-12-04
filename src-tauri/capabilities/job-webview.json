@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "job-webview",
+  "description": "인앱 공고 지원 웹뷰 창에서 지원 완료 이벤트(app://job-applied)만 방출할 수 있도록 제한한 권한",
+  "windows": [
+    "job-webview-*"
+  ],
+  "remote": {
+    "urls": [
+      "https://*.saramin.co.kr/*",
+      "https://*.jobkorea.co.kr/*",
+      "https://*.incruit.com/*"
+    ]
+  },
+  "permissions": [
+    "core:event:default",
+    "core:event:allow-emit"
+  ]
+}
