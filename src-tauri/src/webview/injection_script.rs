@@ -168,9 +168,86 @@ pub fn build_injection_script(
 
     /**
      * 2차 방어: 로그인 페이지로 리다이렉트된 경우 연동된 소셜 계정 버튼을 1회만 자동 클릭합니다.
-     * - 무한 루프 방지를 위해 sessionStorage.__silent_login_tried__ 플래그를 사용합니다.
+     * - 무한 루프 방지를 위해 실제 가시적 소셜 버튼을 클릭할 때만 sessionStorage.__silent_login_tried__ 플래그를 기록합니다.
      */
-    function trySocialSilentRefresh() {{
+    function findVisibleSocialLoginButton(provider) {{
+        const isKakao = provider === 'KAKAO';
+        const prioritySelectors = isKakao
+            ? [
+                  '#btnKkLogin',
+                  '#btn_kakao_login',
+                  'a[href*="kakao" i]',
+                  'button[onclick*="kakao" i]',
+                  'a[onclick*="kakao" i]',
+                  '[data-sns*="kakao" i]',
+                  '[data-type="KK" i]',
+                  '.btn_kakao',
+                  '.sns_kakao',
+              ]
+            : [
+                  '#btnNvLogin',
+                  '#btn_naver_login',
+                  'a[href*="naver" i]',
+                  'button[onclick*="naver" i]',
+                  'a[onclick*="naver" i]',
+                  '[data-sns*="naver" i]',
+                  '[data-type="NV" i]',
+                  '.btn_naver',
+                  '.sns_naver',
+              ];
+
+        const excludedWords = ['회원가입', '가입', '안내', '찾기', '약관', '블로그', '카페'];
+        const isValidSocialCandidate = (el) => {{
+            if (!isVisibleElement(el)) return false;
+            const text = normalizeText(el.innerText || el.textContent || '');
+            if (excludedWords.some((w) => text.includes(w))) return false;
+            return true;
+        }};
+
+        for (const selector of prioritySelectors) {{
+            try {{
+                const matches = document.querySelectorAll(selector);
+                for (const el of matches) {{
+                    if (isValidSocialCandidate(el)) {{
+                        return el;
+                    }}
+                }}
+            }} catch (_err) {{
+                // 일부 구형 셀렉터 엔진 호환성 예외 무시
+            }}
+        }}
+
+        const targetTokens = isKakao ? ['카카오', 'kakao'] : ['네이버', 'naver'];
+        const candidates = document.querySelectorAll(
+            'a, button, [role="button"], input[type="button"], input[type="submit"]'
+        );
+        for (const el of candidates) {{
+            if (!isValidSocialCandidate(el)) continue;
+            const imgMeta = Array.from(el.querySelectorAll('img'))
+                .map((img) => [img.alt, img.title, img.src, img.className].join(' '))
+                .join(' ');
+            const haystack = [
+                el.innerText,
+                el.textContent,
+                el.getAttribute('title'),
+                el.getAttribute('aria-label'),
+                el.getAttribute('alt'),
+                el.getAttribute('href'),
+                el.getAttribute('onclick'),
+                el.className,
+                el.id,
+                imgMeta,
+            ]
+                .join(' ')
+                .toLowerCase();
+            if (targetTokens.some((tok) => haystack.includes(tok))) {{
+                return el;
+            }}
+        }}
+        return null;
+    }}
+
+    function trySocialSilentRefresh(attempt = 0) {{
         try {{
             const currentUrl = window.location.href;
             if (!isLoginPageUrl(currentUrl)) {{
@@ -189,39 +266,22 @@ pub fn build_injection_script(
                 return;
             }}
 
-            sessionStorage.setItem(SILENT_LOGIN_KEY, 'true');
-            const targetTokens =
-                CONFIG.socialProvider === 'KAKAO'
-                    ? ['카카오', 'kakao']
-                    : ['네이버', 'naver'];
-
-            setTimeout(() => {{
-                const candidates = document.querySelectorAll(
-                    'a, button, [role="button"], input[type="button"], input[type="submit"]'
-                );
-                for (const el of candidates) {{
-                    const haystack = [
-                        el.innerText,
-                        el.textContent,
-                        el.getAttribute('title'),
-                        el.getAttribute('aria-label'),
-                        el.getAttribute('alt'),
-                        el.getAttribute('href'),
-                        el.className,
-                        el.id,
-                    ]
-                        .join(' ')
-                        .toLowerCase();
-                    if (targetTokens.some((tok) => haystack.includes(tok))) {{
-                        showToast(
-                            (CONFIG.socialProvider === 'KAKAO' ? '카카오' : '네이버') +
-                                ' 계정으로 자동 재인증을 시도합니다.'
-                        );
-                        el.click();
-                        return;
-                    }}
+            const btn = findVisibleSocialLoginButton(CONFIG.socialProvider);
+            if (!btn) {{
+                if (attempt < 6) {{
+                    setTimeout(() => trySocialSilentRefresh(attempt + 1), 400);
                 }}
-            }}, 300);
+                return;
+            }}
+
+            sessionStorage.setItem(SILENT_LOGIN_KEY, 'true');
+            showToast(
+                (CONFIG.socialProvider === 'KAKAO' ? '카카오' : '네이버') +
+                    ' 계정으로 자동 재인증을 시도합니다.'
+            );
+            setTimeout(() => {{
+                btn.click();
+            }}, 200);
         }} catch (_err) {{
             // sessionStorage 차단 환경에서는 수동 로그인을 허용합니다.
         }}
