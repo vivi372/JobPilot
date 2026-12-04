@@ -11,7 +11,10 @@ use crate::crawlers::spike_parser::{parse_saramin_html, RawJobItem};
 use crate::crawlers::{
     execute_text_request, map_join_error, validate_non_empty_external_id,
 };
-use crate::helpers::query_builder_helper::build_saramin_search_url_with_base;
+use crate::helpers::location_helper::PlatformLocationCodes;
+use crate::helpers::query_builder_helper::{
+    build_saramin_search_url_with_base, build_saramin_search_url_with_locations,
+};
 use crate::helpers::text_cleaner_helper::clean_text;
 use crate::utils::error_util::AppError;
 use crate::utils::trace_util;
@@ -77,11 +80,32 @@ impl SaraminCrawler {
         keyword: &str,
         trace_id: &str,
     ) -> Result<Vec<RawJobItem>, AppError> {
+        self.fetch_list_with_locations(
+            keyword,
+            &PlatformLocationCodes::default_seoul_gyeonggi(),
+            trace_id,
+        )
+        .await
+    }
+
+    /// 키워드와 동적 지역 코드(`PlatformLocationCodes`)를 사용해 사람인 검색 목록을 수집합니다.
+    #[tracing::instrument(skip(self), ret, err)]
+    #[allow(clippy::result_large_err)]
+    pub async fn fetch_list_with_locations(
+        &self,
+        keyword: &str,
+        locations: &PlatformLocationCodes,
+        trace_id: &str,
+    ) -> Result<Vec<RawJobItem>, AppError> {
         let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
         tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
 
         let search_base = format!("{}/zf_user/search", self.base_url.trim_end_matches('/'));
-        let url = build_saramin_search_url_with_base(&search_base, keyword)?;
+        let url = if *locations == PlatformLocationCodes::default_seoul_gyeonggi() {
+            build_saramin_search_url_with_base(&search_base, keyword)?
+        } else {
+            build_saramin_search_url_with_locations(&search_base, keyword, locations)?
+        };
 
         let html = execute_text_request(
             self.client.get(&url),

@@ -9,7 +9,10 @@ use crate::crawlers::spike_parser::{decode_incruit_bytes, parse_incruit_html, Ra
 use crate::crawlers::{
     execute_bytes_request, map_join_error, validate_non_empty_external_id,
 };
-use crate::helpers::query_builder_helper::build_incruit_search_url_with_base;
+use crate::helpers::location_helper::PlatformLocationCodes;
+use crate::helpers::query_builder_helper::{
+    build_incruit_search_url_with_base, build_incruit_search_url_with_locations,
+};
 use crate::utils::error_util::AppError;
 use crate::utils::trace_util;
 
@@ -91,6 +94,23 @@ impl IncruitCrawler {
         keyword: &str,
         trace_id: &str,
     ) -> Result<Vec<RawJobItem>, AppError> {
+        self.fetch_list_with_locations(
+            keyword,
+            &PlatformLocationCodes::default_seoul_gyeonggi(),
+            trace_id,
+        )
+        .await
+    }
+
+    /// 키워드와 동적 지역 코드(`PlatformLocationCodes`)를 사용해 인크루트 검색 목록을 수집합니다.
+    #[tracing::instrument(skip(self), ret, err)]
+    #[allow(clippy::result_large_err)]
+    pub async fn fetch_list_with_locations(
+        &self,
+        keyword: &str,
+        locations: &PlatformLocationCodes,
+        trace_id: &str,
+    ) -> Result<Vec<RawJobItem>, AppError> {
         let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
         tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
 
@@ -98,7 +118,11 @@ impl IncruitCrawler {
             "{}/list/search.asp",
             self.search_base_url.trim_end_matches('/')
         );
-        let url = build_incruit_search_url_with_base(&search_base, keyword)?;
+        let url = if *locations == PlatformLocationCodes::default_seoul_gyeonggi() {
+            build_incruit_search_url_with_base(&search_base, keyword)?
+        } else {
+            build_incruit_search_url_with_locations(&search_base, keyword, locations)?
+        };
 
         // 인크루트는 EUC-KR 응답을 UTF-8 헤더 없이 반환할 수 있으므로 반드시 원시 바이트로 읽습니다.
         let bytes = execute_bytes_request(

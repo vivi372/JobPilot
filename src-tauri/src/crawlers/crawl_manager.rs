@@ -10,6 +10,7 @@ use crate::crawlers::jobkorea_crawler::JobKoreaCrawler;
 use crate::crawlers::saramin_crawler::SaraminCrawler;
 use crate::crawlers::spike_parser::RawJobItem;
 use crate::crawlers::CrawlConfig;
+use crate::helpers::location_helper::PlatformLocationCodes;
 use crate::models::job::JobPosting;
 use crate::utils::error_util::{AppDomain, AppError, AppErrorResponse, UxTag};
 use crate::utils::trace_util;
@@ -108,6 +109,23 @@ impl CrawlManager {
         keywords: &[String],
         trace_id: &str,
     ) -> Result<Vec<RawJobItem>, AppError> {
+        self.crawl_all_platforms_with_locations(
+            keywords,
+            &PlatformLocationCodes::default_seoul_gyeonggi(),
+            trace_id,
+        )
+        .await
+    }
+
+    /// 키워드 목록과 동적 지역 코드(`PlatformLocationCodes`)에 대해 3사 목록 크롤링을 병렬 실행합니다.
+    #[tracing::instrument(skip(self), ret, err)]
+    #[allow(clippy::result_large_err)]
+    pub async fn crawl_all_platforms_with_locations(
+        &self,
+        keywords: &[String],
+        locations: &PlatformLocationCodes,
+        trace_id: &str,
+    ) -> Result<Vec<RawJobItem>, AppError> {
         let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
         tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
 
@@ -149,13 +167,19 @@ impl CrawlManager {
                 tasks.push(async move {
                     let result = match target {
                         PlatformTarget::Saramin(crawler) => {
-                            crawler.fetch_list(&keyword, &task_trace_id).await
+                            crawler
+                                .fetch_list_with_locations(&keyword, locations, &task_trace_id)
+                                .await
                         }
                         PlatformTarget::JobKorea(crawler) => {
-                            crawler.fetch_list(&keyword, &task_trace_id).await
+                            crawler
+                                .fetch_list_with_locations(&keyword, locations, &task_trace_id)
+                                .await
                         }
                         PlatformTarget::Incruit(crawler) => {
-                            crawler.fetch_list(&keyword, &task_trace_id).await
+                            crawler
+                                .fetch_list_with_locations(&keyword, locations, &task_trace_id)
+                                .await
                         }
                     };
                     (platform_name, keyword, result)

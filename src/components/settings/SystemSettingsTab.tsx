@@ -379,7 +379,7 @@ export function SystemSettingsTab({
           <span>선호 근무 지역</span>
         </label>
         <p className="text-[11px] text-[#7D97BA]">
-          선호하는 근무 지역을 등록하면 2차 AI 매칭 평가와 공고 정렬 시 가중치 기준으로 활용됩니다.
+          시/도 전체 또는 시/구 단위로 입력해주세요. (예: 서울 강남구, 경기 성남시 / 미입력 시 서울·경기 전체 자동 적용)
         </p>
 
         <div className="flex flex-wrap gap-1.5">
@@ -412,7 +412,7 @@ export function SystemSettingsTab({
           <input
             id="jp-location-input"
             type="text"
-            placeholder="선호 근무 지역 추가 (예: 강남/역삼, 판교)"
+            placeholder="예: 서울 강남구, 서울 전체, 경기 성남시"
             value={newLocationWord}
             onChange={(e) => setNewLocationWord(e.target.value)}
             onKeyDown={(e) => {

@@ -161,11 +161,11 @@ fn apply_windows_dark_caption(window: &tauri::WebviewWindow) {
     };
 
     unsafe {
-        let dwmapi = LoadLibraryA(b"dwmapi.dll\0".as_ptr());
+        let dwmapi = LoadLibraryA(c"dwmapi.dll".as_ptr().cast());
         if dwmapi.is_null() {
             return;
         }
-        let proc = GetProcAddress(dwmapi, b"DwmSetWindowAttribute\0".as_ptr());
+        let proc = GetProcAddress(dwmapi, c"DwmSetWindowAttribute".as_ptr().cast());
         if proc.is_null() {
             return;
         }

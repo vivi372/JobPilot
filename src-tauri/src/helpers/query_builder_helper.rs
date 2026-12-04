@@ -1,5 +1,6 @@
 //! 3사 채용 플랫폼(사람인·잡코리아·인크루트) 검색 요청 URL 및 POST Form-Data 페이로드를 조립하는 헬퍼 모듈.
 
+use crate::helpers::location_helper::PlatformLocationCodes;
 use crate::utils::{error_util::AppError, trace_util};
 
 /// 사람인 통합 검색 기본 엔드포인트 URL.
@@ -113,12 +114,36 @@ pub fn build_saramin_search_url(keyword: &str) -> Result<String, AppError> {
 #[allow(dead_code)] // Task 04 Milestone 2에서 SaraminCrawler::fetch_list가 호출 예정
 #[allow(clippy::result_large_err)]
 pub fn build_saramin_search_url_with_base(base_url: &str, keyword: &str) -> Result<String, AppError> {
+    build_saramin_search_url_with_locations(
+        base_url,
+        keyword,
+        &PlatformLocationCodes::default_seoul_gyeonggi(),
+    )
+}
+
+/// 지정한 기준 URL과 동적 지역 코드(`PlatformLocationCodes`)를 사용해 사람인 GET 검색 URL을 조립합니다.
+///
+/// - 목적: `location_helper`가 정규화한 `saramin_codes`를 쉼표(`,`)로 결합해 `loc_mcd=` 파라미터에 주입합니다.
+/// - 입력/인자: `base_url` - 기준 URL, `keyword` - 검색 키워드, `locations` - 3사 지역 코드 묶음
+/// - 반환값: `{base_url}?searchword={encoded_kw}&loc_mcd={codes}&exp_cd=1,2&exp_max=1&job_type=1`
+/// - 에러: 기준 URL 또는 키워드 검증 실패 시 `AppError` 반환
+#[allow(clippy::result_large_err)]
+pub fn build_saramin_search_url_with_locations(
+    base_url: &str,
+    keyword: &str,
+    locations: &PlatformLocationCodes,
+) -> Result<String, AppError> {
     let normalized_base = validate_base_url(base_url)?;
     let trimmed_kw = validate_and_trim_keyword(keyword)?;
     let encoded_kw = encode_keyword_query_value(trimmed_kw)?;
+    let loc_mcd = if locations.saramin_codes.is_empty() {
+        "101000,102000".to_string()
+    } else {
+        locations.saramin_codes.join(",")
+    };
 
     Ok(format!(
-        "{normalized_base}?searchword={encoded_kw}&loc_mcd=101000,102000&exp_cd=1,2&exp_max=1&job_type=1"
+        "{normalized_base}?searchword={encoded_kw}&loc_mcd={loc_mcd}&exp_cd=1,2&exp_max=1&job_type=1"
     ))
 }
 
@@ -131,11 +156,33 @@ pub fn build_saramin_search_url_with_base(base_url: &str, keyword: &str) -> Resu
 #[allow(dead_code)] // Task 04 Milestone 2에서 JobKoreaCrawler::fetch_list가 호출 예정
 #[allow(clippy::result_large_err)]
 pub fn build_jobkorea_form_payload(keyword: &str) -> Result<Vec<(&'static str, String)>, AppError> {
+    build_jobkorea_form_payload_with_locations(
+        keyword,
+        &PlatformLocationCodes::default_seoul_gyeonggi(),
+    )
+}
+
+/// 동적 지역 코드(`PlatformLocationCodes`)를 반영해 잡코리아 AJAX POST Form-Data 페이로드를 조립합니다.
+///
+/// - 목적: `location_helper`가 정규화한 `jobkorea_codes`를 쉼표(`,`)로 결합해 `condition[local]`에 주입합니다.
+/// - 입력/인자: `keyword` - 검색 키워드, `locations` - 3사 지역 코드 묶음
+/// - 반환값: `reqwest::RequestBuilder::form` 전달용 키-값 쌍 벡터
+/// - 에러: 키워드 검증 실패 시 `AppError` 반환
+#[allow(clippy::result_large_err)]
+pub fn build_jobkorea_form_payload_with_locations(
+    keyword: &str,
+    locations: &PlatformLocationCodes,
+) -> Result<Vec<(&'static str, String)>, AppError> {
     let trimmed_kw = validate_and_trim_keyword(keyword)?;
+    let local_codes = if locations.jobkorea_codes.is_empty() {
+        "I000,B000".to_string()
+    } else {
+        locations.jobkorea_codes.join(",")
+    };
 
     Ok(vec![
         ("condition[textinclude]", trimmed_kw.to_string()),
-        ("condition[local]", "I000,B000".to_string()),
+        ("condition[local]", local_codes),
         ("condition[career]", "1".to_string()),
         ("condition[jobtype]", "1".to_string()),
         ("order", "20".to_string()),
@@ -186,6 +233,38 @@ pub fn build_incruit_search_url_with_base(
 
     Ok(format!(
         "{normalized_base}?col=job&kw={encoded_kw}&rgn2=18&rgn2=11&crr=1&jobty=1"
+    ))
+}
+
+/// 지정한 기준 URL과 동적 지역 코드(`PlatformLocationCodes`)를 사용해 인크루트 GET 검색 URL을 조립합니다.
+///
+/// - 목적: `location_helper`가 정규화한 `incruit_codes`를 `rgn2={code}` 다중 쿼리로 결합해 인크루트 검색 URL을 생성합니다.
+/// - 입력/인자: `base_url` - 기준 URL, `keyword` - 검색 키워드, `locations` - 3사 지역 코드 묶음
+/// - 반환값: `{base_url}?col=job&kw={encoded_kw}&rgn2=...&crr=1&jobty=1` 형식의 URL
+/// - 에러: 기준 URL 또는 키워드 검증 실패 시 `AppError` 반환
+#[allow(clippy::result_large_err)]
+pub fn build_incruit_search_url_with_locations(
+    base_url: &str,
+    keyword: &str,
+    locations: &PlatformLocationCodes,
+) -> Result<String, AppError> {
+    let normalized_base = validate_base_url(base_url)?;
+    let trimmed_kw = validate_and_trim_keyword(keyword)?;
+    let encoded_kw = encode_keyword_query_value(trimmed_kw)?;
+
+    let rgn_query = if locations.incruit_codes.is_empty() {
+        "rgn2=18&rgn2=11".to_string()
+    } else {
+        locations
+            .incruit_codes
+            .iter()
+            .map(|code| format!("rgn2={code}"))
+            .collect::<Vec<_>>()
+            .join("&")
+    };
+
+    Ok(format!(
+        "{normalized_base}?col=job&kw={encoded_kw}&{rgn_query}&crr=1&jobty=1"
     ))
 }
 

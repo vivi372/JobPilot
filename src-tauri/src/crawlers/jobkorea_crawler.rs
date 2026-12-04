@@ -9,8 +9,9 @@ use crate::crawlers::spike_parser::{parse_jobkorea_html, RawJobItem};
 use crate::crawlers::{
     execute_text_request, map_join_error, validate_non_empty_external_id,
 };
+use crate::helpers::location_helper::PlatformLocationCodes;
 use crate::helpers::query_builder_helper::{
-    build_jobkorea_form_payload, build_jobkorea_list_url_with_base,
+    build_jobkorea_form_payload_with_locations, build_jobkorea_list_url_with_base,
 };
 use crate::utils::error_util::AppError;
 use crate::utils::trace_util;
@@ -73,11 +74,28 @@ impl JobKoreaCrawler {
         keyword: &str,
         trace_id: &str,
     ) -> Result<Vec<RawJobItem>, AppError> {
+        self.fetch_list_with_locations(
+            keyword,
+            &PlatformLocationCodes::default_seoul_gyeonggi(),
+            trace_id,
+        )
+        .await
+    }
+
+    /// 키워드와 동적 지역 코드(`PlatformLocationCodes`)를 사용해 잡코리아 `_GI_List` AJAX POST 목록을 수집합니다.
+    #[tracing::instrument(skip(self), ret, err)]
+    #[allow(clippy::result_large_err)]
+    pub async fn fetch_list_with_locations(
+        &self,
+        keyword: &str,
+        locations: &PlatformLocationCodes,
+        trace_id: &str,
+    ) -> Result<Vec<RawJobItem>, AppError> {
         let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
         tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
 
         let endpoint = build_jobkorea_list_url_with_base(&self.base_url)?;
-        let payload = build_jobkorea_form_payload(keyword)?;
+        let payload = build_jobkorea_form_payload_with_locations(keyword, locations)?;
 
         let html = execute_text_request(
             self.client

@@ -1,0 +1,2001 @@
+{
+    "version":  1,
+    "description":  "JobPilot 3사(사람인·잡코리아·인크루트) 통합 지역 코드 매핑 테이블",
+    "top_regions":  [
+                        {
+                            "name":  "울산",
+                            "saramin":  "107000",
+                            "jobkorea":  "J000",
+                            "incruit":  "17"
+                        },
+                        {
+                            "name":  "전북",
+                            "saramin":  "113000",
+                            "jobkorea":  "M000",
+                            "incruit":  "22"
+                        },
+                        {
+                            "name":  "제주",
+                            "saramin":  "116000",
+                            "jobkorea":  "N000",
+                            "incruit":  "26"
+                        },
+                        {
+                            "name":  "세종",
+                            "saramin":  "118000",
+                            "jobkorea":  "1000",
+                            "incruit":  "27"
+                        },
+                        {
+                            "name":  "충북",
+                            "saramin":  "114000",
+                            "jobkorea":  "P000",
+                            "incruit":  "20"
+                        },
+                        {
+                            "name":  "충남",
+                            "saramin":  "115000",
+                            "jobkorea":  "O000",
+                            "incruit":  "21"
+                        },
+                        {
+                            "name":  "경기",
+                            "saramin":  "102000",
+                            "jobkorea":  "B000",
+                            "incruit":  "18"
+                        },
+                        {
+                            "name":  "경북",
+                            "saramin":  "111000",
+                            "jobkorea":  "D000",
+                            "incruit":  "24"
+                        },
+                        {
+                            "name":  "서울",
+                            "saramin":  "101000",
+                            "jobkorea":  "I000",
+                            "incruit":  "11"
+                        },
+                        {
+                            "name":  "강원",
+                            "saramin":  "109000",
+                            "jobkorea":  "A000",
+                            "incruit":  "19"
+                        },
+                        {
+                            "name":  "인천",
+                            "saramin":  "108000",
+                            "jobkorea":  "K000",
+                            "incruit":  "14"
+                        },
+                        {
+                            "name":  "대전",
+                            "saramin":  "105000",
+                            "jobkorea":  "G000",
+                            "incruit":  "16"
+                        },
+                        {
+                            "name":  "대구",
+                            "saramin":  "104000",
+                            "jobkorea":  "F000",
+                            "incruit":  "13"
+                        },
+                        {
+                            "name":  "전남광주",
+                            "saramin":  "103000,112000",
+                            "jobkorea":  "L000",
+                            "incruit":  "23"
+                        },
+                        {
+                            "name":  "경남",
+                            "saramin":  "110000",
+                            "jobkorea":  "C000",
+                            "incruit":  "25"
+                        },
+                        {
+                            "name":  "부산",
+                            "saramin":  "106000",
+                            "jobkorea":  "H000",
+                            "incruit":  "12"
+                        }
+                    ],
+    "sub_regions":  [
+                        {
+                            "parent":  "서울",
+                            "name":  "강남구",
+                            "saramin":  "101010",
+                            "jobkorea":  "I010",
+                            "incruit":  "1111"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "강동구",
+                            "saramin":  "101020",
+                            "jobkorea":  "I020",
+                            "incruit":  "1112"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "강북구",
+                            "saramin":  "101030",
+                            "jobkorea":  "I030",
+                            "incruit":  "1113"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "강서구",
+                            "saramin":  "101040",
+                            "jobkorea":  "I040",
+                            "incruit":  "1114"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "관악구",
+                            "saramin":  "101050",
+                            "jobkorea":  "I050",
+                            "incruit":  "1115"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "광진구",
+                            "saramin":  "101060",
+                            "jobkorea":  "I060",
+                            "incruit":  "1116"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "구로구",
+                            "saramin":  "101070",
+                            "jobkorea":  "I070",
+                            "incruit":  "1117"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "금천구",
+                            "saramin":  "101080",
+                            "jobkorea":  "I080",
+                            "incruit":  "1118"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "노원구",
+                            "saramin":  "101090",
+                            "jobkorea":  "I090",
+                            "incruit":  "1119"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "도봉구",
+                            "saramin":  "101100",
+                            "jobkorea":  "I100",
+                            "incruit":  "1120"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "동대문구",
+                            "saramin":  "101110",
+                            "jobkorea":  "I110",
+                            "incruit":  "1121"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "동작구",
+                            "saramin":  "101120",
+                            "jobkorea":  "I120",
+                            "incruit":  "1122"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "마포구",
+                            "saramin":  "101130",
+                            "jobkorea":  "I130",
+                            "incruit":  "1123"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "서대문구",
+                            "saramin":  "101140",
+                            "jobkorea":  "I140",
+                            "incruit":  "1124"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "서초구",
+                            "saramin":  "101150",
+                            "jobkorea":  "I150",
+                            "incruit":  "1125"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "성동구",
+                            "saramin":  "101160",
+                            "jobkorea":  "I160",
+                            "incruit":  "1126"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "성북구",
+                            "saramin":  "101170",
+                            "jobkorea":  "I170",
+                            "incruit":  "1127"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "송파구",
+                            "saramin":  "101180",
+                            "jobkorea":  "I180",
+                            "incruit":  "1128"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "양천구",
+                            "saramin":  "101190",
+                            "jobkorea":  "I190",
+                            "incruit":  "1129"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "영등포구",
+                            "saramin":  "101200",
+                            "jobkorea":  "I200",
+                            "incruit":  "1130"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "용산구",
+                            "saramin":  "101210",
+                            "jobkorea":  "I210",
+                            "incruit":  "1131"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "은평구",
+                            "saramin":  "101220",
+                            "jobkorea":  "I220",
+                            "incruit":  "1132"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "종로구",
+                            "saramin":  "101230",
+                            "jobkorea":  "I230",
+                            "incruit":  "1133"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "중구",
+                            "saramin":  "101240",
+                            "jobkorea":  "I240",
+                            "incruit":  "1134"
+                        },
+                        {
+                            "parent":  "서울",
+                            "name":  "중랑구",
+                            "saramin":  "101250",
+                            "jobkorea":  "I250",
+                            "incruit":  "1135"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "가평군",
+                            "saramin":  "102010",
+                            "jobkorea":  "B010",
+                            "incruit":  "1811"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "고양시",
+                            "saramin":  "102020",
+                            "jobkorea":  null,
+                            "incruit":  null
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "고양시 덕양구",
+                            "saramin":  "102030",
+                            "jobkorea":  "B020",
+                            "incruit":  "1812"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "고양시 일산동구",
+                            "saramin":  "102040",
+                            "jobkorea":  "B030",
+                            "incruit":  "1855"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "고양시 일산서구",
+                            "saramin":  "102050",
+                            "jobkorea":  "B031",
+                            "incruit":  "1856"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "과천시",
+                            "saramin":  "102060",
+                            "jobkorea":  "B040",
+                            "incruit":  "1813"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "광명시",
+                            "saramin":  "102070",
+                            "jobkorea":  "B050",
+                            "incruit":  "1814"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "광주시",
+                            "saramin":  "102080",
+                            "jobkorea":  "B060",
+                            "incruit":  "1815"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "구리시",
+                            "saramin":  "102090",
+                            "jobkorea":  "B070",
+                            "incruit":  "1816"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "군포시",
+                            "saramin":  "102100",
+                            "jobkorea":  "B080",
+                            "incruit":  "1817"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "김포시",
+                            "saramin":  "102110",
+                            "jobkorea":  "B090",
+                            "incruit":  "1818"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "남양주시",
+                            "saramin":  "102120",
+                            "jobkorea":  "B100",
+                            "incruit":  "1819"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "동두천시",
+                            "saramin":  "102130",
+                            "jobkorea":  "B110",
+                            "incruit":  "1820"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "부천시",
+                            "saramin":  "102140",
+                            "jobkorea":  "B125",
+                            "incruit":  null
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "부천시 소사구",
+                            "saramin":  "102150",
+                            "jobkorea":  null,
+                            "incruit":  "1821"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "부천시 오정구",
+                            "saramin":  "102160",
+                            "jobkorea":  null,
+                            "incruit":  "1843"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "부천시 원미구",
+                            "saramin":  "102170",
+                            "jobkorea":  null,
+                            "incruit":  "1844"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "성남시",
+                            "saramin":  "102180",
+                            "jobkorea":  null,
+                            "incruit":  null
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "성남시 분당구",
+                            "saramin":  "102190",
+                            "jobkorea":  "B150",
+                            "incruit":  "1822"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "성남시 수정구",
+                            "saramin":  "102200",
+                            "jobkorea":  "B160",
+                            "incruit":  "1845"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "성남시 중원구",
+                            "saramin":  "102210",
+                            "jobkorea":  "B170",
+                            "incruit":  "1846"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "수원시",
+                            "saramin":  "102220",
+                            "jobkorea":  null,
+                            "incruit":  null
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "수원시 권선구",
+                            "saramin":  "102230",
+                            "jobkorea":  "B180",
+                            "incruit":  "1823"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "수원시 영통구",
+                            "saramin":  "102240",
+                            "jobkorea":  "B201",
+                            "incruit":  "1847"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "수원시 장안구",
+                            "saramin":  "102250",
+                            "jobkorea":  "B190",
+                            "incruit":  "1848"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "수원시 팔달구",
+                            "saramin":  "102260",
+                            "jobkorea":  "B200",
+                            "incruit":  "1849"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "시흥시",
+                            "saramin":  "102270",
+                            "jobkorea":  "B210",
+                            "incruit":  "1824"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "안산시",
+                            "saramin":  "102280",
+                            "jobkorea":  null,
+                            "incruit":  null
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "안산시 단원구",
+                            "saramin":  "102290",
+                            "jobkorea":  "B220",
+                            "incruit":  "1825"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "안산시 상록구",
+                            "saramin":  "102300",
+                            "jobkorea":  "B221",
+                            "incruit":  "1851"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "안성시",
+                            "saramin":  "102310",
+                            "jobkorea":  "B230",
+                            "incruit":  "1826"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "안양시",
+                            "saramin":  "102320",
+                            "jobkorea":  null,
+                            "incruit":  null
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "안양시 동안구",
+                            "saramin":  "102330",
+                            "jobkorea":  "B240",
+                            "incruit":  "1827"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "안양시 만안구",
+                            "saramin":  "102340",
+                            "jobkorea":  "B250",
+                            "incruit":  "1850"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "양주시",
+                            "saramin":  "102350",
+                            "jobkorea":  "B260",
+                            "incruit":  "1828"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "양평군",
+                            "saramin":  "102360",
+                            "jobkorea":  "B270",
+                            "incruit":  "1829"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "여주시",
+                            "saramin":  "102370",
+                            "jobkorea":  "B280",
+                            "incruit":  "1830"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "연천군",
+                            "saramin":  "102380",
+                            "jobkorea":  "B290",
+                            "incruit":  "1831"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "오산시",
+                            "saramin":  "102390",
+                            "jobkorea":  "B300",
+                            "incruit":  "1832"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "용인시",
+                            "saramin":  "102400",
+                            "jobkorea":  null,
+                            "incruit":  null
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "용인시 기흥구",
+                            "saramin":  "102410",
+                            "jobkorea":  "B310",
+                            "incruit":  "1852"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "용인시 수지구",
+                            "saramin":  "102420",
+                            "jobkorea":  "B311",
+                            "incruit":  "1854"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "용인시 처인구",
+                            "saramin":  "102430",
+                            "jobkorea":  "B312",
+                            "incruit":  "1853"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "의왕시",
+                            "saramin":  "102440",
+                            "jobkorea":  "B320",
+                            "incruit":  "1834"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "의정부시",
+                            "saramin":  "102450",
+                            "jobkorea":  "B330",
+                            "incruit":  "1835"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "이천시",
+                            "saramin":  "102460",
+                            "jobkorea":  "B340",
+                            "incruit":  "1836"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "파주시",
+                            "saramin":  "102470",
+                            "jobkorea":  "B350",
+                            "incruit":  "1837"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "평택시",
+                            "saramin":  "102480",
+                            "jobkorea":  "B360",
+                            "incruit":  "1838"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "포천시",
+                            "saramin":  "102490",
+                            "jobkorea":  "B370",
+                            "incruit":  "1839"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "하남시",
+                            "saramin":  "102500",
+                            "jobkorea":  "B380",
+                            "incruit":  "1840"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "화성시",
+                            "saramin":  "102510",
+                            "jobkorea":  null,
+                            "incruit":  null
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "화성시 동탄구",
+                            "saramin":  "102520",
+                            "jobkorea":  "B390",
+                            "incruit":  "1860"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "화성시 만세구",
+                            "saramin":  "102530",
+                            "jobkorea":  "B391",
+                            "incruit":  "1857"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "화성시 병점구",
+                            "saramin":  "102540",
+                            "jobkorea":  "B392",
+                            "incruit":  "1859"
+                        },
+                        {
+                            "parent":  "경기",
+                            "name":  "화성시 효행구",
+                            "saramin":  "102550",
+                            "jobkorea":  "B393",
+                            "incruit":  "1858"
+                        },
+                        {
+                            "parent":  "대구",
+                            "name":  "남구",
+                            "saramin":  "104010",
+                            "jobkorea":  "F010",
+                            "incruit":  "1311"
+                        },
+                        {
+                            "parent":  "대구",
+                            "name":  "달서구",
+                            "saramin":  "104020",
+                            "jobkorea":  "F020",
+                            "incruit":  "1312"
+                        },
+                        {
+                            "parent":  "대구",
+                            "name":  "달성군",
+                            "saramin":  "104030",
+                            "jobkorea":  "F030",
+                            "incruit":  "1313"
+                        },
+                        {
+                            "parent":  "대구",
+                            "name":  "동구",
+                            "saramin":  "104040",
+                            "jobkorea":  "F040",
+                            "incruit":  "1314"
+                        },
+                        {
+                            "parent":  "대구",
+                            "name":  "북구",
+                            "saramin":  "104050",
+                            "jobkorea":  "F050",
+                            "incruit":  "1315"
+                        },
+                        {
+                            "parent":  "대구",
+                            "name":  "서구",
+                            "saramin":  "104060",
+                            "jobkorea":  "F060",
+                            "incruit":  "1316"
+                        },
+                        {
+                            "parent":  "대구",
+                            "name":  "수성구",
+                            "saramin":  "104070",
+                            "jobkorea":  "F070",
+                            "incruit":  "1317"
+                        },
+                        {
+                            "parent":  "대구",
+                            "name":  "중구",
+                            "saramin":  "104080",
+                            "jobkorea":  "F080",
+                            "incruit":  "1318"
+                        },
+                        {
+                            "parent":  "대구",
+                            "name":  "군위군",
+                            "saramin":  "104090",
+                            "jobkorea":  "F090",
+                            "incruit":  "2415"
+                        },
+                        {
+                            "parent":  "대전",
+                            "name":  "대덕구",
+                            "saramin":  "105010",
+                            "jobkorea":  "G010",
+                            "incruit":  "1611"
+                        },
+                        {
+                            "parent":  "대전",
+                            "name":  "동구",
+                            "saramin":  "105020",
+                            "jobkorea":  "G020",
+                            "incruit":  "1612"
+                        },
+                        {
+                            "parent":  "대전",
+                            "name":  "서구",
+                            "saramin":  "105030",
+                            "jobkorea":  "G030",
+                            "incruit":  "1613"
+                        },
+                        {
+                            "parent":  "대전",
+                            "name":  "유성구",
+                            "saramin":  "105040",
+                            "jobkorea":  "G040",
+                            "incruit":  "1614"
+                        },
+                        {
+                            "parent":  "대전",
+                            "name":  "중구",
+                            "saramin":  "105050",
+                            "jobkorea":  "G050",
+                            "incruit":  "1615"
+                        },
+                        {
+                            "parent":  "부산",
+                            "name":  "강서구",
+                            "saramin":  "106010",
+                            "jobkorea":  "H010",
+                            "incruit":  "1211"
+                        },
+                        {
+                            "parent":  "부산",
+                            "name":  "금정구",
+                            "saramin":  "106020",
+                            "jobkorea":  "H020",
+                            "incruit":  "1212"
+                        },
+                        {
+                            "parent":  "부산",
+                            "name":  "기장군",
+                            "saramin":  "106030",
+                            "jobkorea":  "H030",
+                            "incruit":  "1213"
+                        },
+                        {
+                            "parent":  "부산",
+                            "name":  "남구",
+                            "saramin":  "106040",
+                            "jobkorea":  "H040",
+                            "incruit":  "1214"
+                        },
+                        {
+                            "parent":  "부산",
+                            "name":  "동구",
+                            "saramin":  "106050",
+                            "jobkorea":  "H050",
+                            "incruit":  "1215"
+                        },
+                        {
+                            "parent":  "부산",
+                            "name":  "동래구",
+                            "saramin":  "106060",
+                            "jobkorea":  "H060",
+                            "incruit":  "1216"
+                        },
+                        {
+                            "parent":  "부산",
+                            "name":  "부산진구",
+                            "saramin":  "106070",
+                            "jobkorea":  "H070",
+                            "incruit":  "1217"
+                        },
+                        {
+                            "parent":  "부산",
+                            "name":  "북구",
+                            "saramin":  "106080",
+                            "jobkorea":  "H080",
+                            "incruit":  "1218"
+                        },
+                        {
+                            "parent":  "부산",
+                            "name":  "사상구",
+                            "saramin":  "106090",
+                            "jobkorea":  "H090",
+                            "incruit":  "1219"
+                        },
+                        {
+                            "parent":  "부산",
+                            "name":  "사하구",
+                            "saramin":  "106100",
+                            "jobkorea":  "H100",
+                            "incruit":  "1220"
+                        },
+                        {
+                            "parent":  "부산",
+                            "name":  "서구",
+                            "saramin":  "106110",
+                            "jobkorea":  "H110",
+                            "incruit":  "1221"
+                        },
+                        {
+                            "parent":  "부산",
+                            "name":  "수영구",
+                            "saramin":  "106120",
+                            "jobkorea":  "H120",
+                            "incruit":  "1222"
+                        },
+                        {
+                            "parent":  "부산",
+                            "name":  "연제구",
+                            "saramin":  "106130",
+                            "jobkorea":  "H130",
+                            "incruit":  "1223"
+                        },
+                        {
+                            "parent":  "부산",
+                            "name":  "영도구",
+                            "saramin":  "106140",
+                            "jobkorea":  "H140",
+                            "incruit":  "1224"
+                        },
+                        {
+                            "parent":  "부산",
+                            "name":  "중구",
+                            "saramin":  "106150",
+                            "jobkorea":  "H150",
+                            "incruit":  "1225"
+                        },
+                        {
+                            "parent":  "부산",
+                            "name":  "해운대구",
+                            "saramin":  "106160",
+                            "jobkorea":  "H160",
+                            "incruit":  "1226"
+                        },
+                        {
+                            "parent":  "울산",
+                            "name":  "남구",
+                            "saramin":  "107010",
+                            "jobkorea":  "J010",
+                            "incruit":  "1711"
+                        },
+                        {
+                            "parent":  "울산",
+                            "name":  "동구",
+                            "saramin":  "107020",
+                            "jobkorea":  "J020",
+                            "incruit":  "1712"
+                        },
+                        {
+                            "parent":  "울산",
+                            "name":  "북구",
+                            "saramin":  "107030",
+                            "jobkorea":  "J030",
+                            "incruit":  "1713"
+                        },
+                        {
+                            "parent":  "울산",
+                            "name":  "울주군",
+                            "saramin":  "107040",
+                            "jobkorea":  "J040",
+                            "incruit":  "1714"
+                        },
+                        {
+                            "parent":  "울산",
+                            "name":  "중구",
+                            "saramin":  "107050",
+                            "jobkorea":  "J050",
+                            "incruit":  "1715"
+                        },
+                        {
+                            "parent":  "인천",
+                            "name":  "강화군",
+                            "saramin":  "108010",
+                            "jobkorea":  "K010",
+                            "incruit":  "1411"
+                        },
+                        {
+                            "parent":  "인천",
+                            "name":  "계양구",
+                            "saramin":  "108020",
+                            "jobkorea":  "K020",
+                            "incruit":  "1412"
+                        },
+                        {
+                            "parent":  "인천",
+                            "name":  "미추홀구",
+                            "saramin":  "108030",
+                            "jobkorea":  "K030",
+                            "incruit":  "1413"
+                        },
+                        {
+                            "parent":  "인천",
+                            "name":  "남동구",
+                            "saramin":  "108040",
+                            "jobkorea":  "K040",
+                            "incruit":  "1414"
+                        },
+                        {
+                            "parent":  "인천",
+                            "name":  "부평구",
+                            "saramin":  "108060",
+                            "jobkorea":  "K060",
+                            "incruit":  "1416"
+                        },
+                        {
+                            "parent":  "인천",
+                            "name":  "연수구",
+                            "saramin":  "108080",
+                            "jobkorea":  "K080",
+                            "incruit":  "1418"
+                        },
+                        {
+                            "parent":  "인천",
+                            "name":  "옹진군",
+                            "saramin":  "108090",
+                            "jobkorea":  "K090",
+                            "incruit":  "1419"
+                        },
+                        {
+                            "parent":  "인천",
+                            "name":  "검단구",
+                            "saramin":  "108110",
+                            "jobkorea":  "K110",
+                            "incruit":  "1423"
+                        },
+                        {
+                            "parent":  "인천",
+                            "name":  "서해구",
+                            "saramin":  "108120",
+                            "jobkorea":  "K070",
+                            "incruit":  "1422"
+                        },
+                        {
+                            "parent":  "인천",
+                            "name":  "영종구",
+                            "saramin":  "108130",
+                            "jobkorea":  "K100",
+                            "incruit":  "1424"
+                        },
+                        {
+                            "parent":  "인천",
+                            "name":  "제물포구",
+                            "saramin":  "108140",
+                            "jobkorea":  "K050",
+                            "incruit":  "1421"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "강릉시",
+                            "saramin":  "109010",
+                            "jobkorea":  "A010",
+                            "incruit":  "1911"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "고성군",
+                            "saramin":  "109020",
+                            "jobkorea":  "A020",
+                            "incruit":  "1912"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "동해시",
+                            "saramin":  "109030",
+                            "jobkorea":  "A030",
+                            "incruit":  "1913"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "삼척시",
+                            "saramin":  "109040",
+                            "jobkorea":  "A040",
+                            "incruit":  "1914"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "속초시",
+                            "saramin":  "109050",
+                            "jobkorea":  "A050",
+                            "incruit":  "1915"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "양구군",
+                            "saramin":  "109060",
+                            "jobkorea":  "A060",
+                            "incruit":  "1916"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "양양군",
+                            "saramin":  "109070",
+                            "jobkorea":  "A070",
+                            "incruit":  "1917"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "영월군",
+                            "saramin":  "109080",
+                            "jobkorea":  "A080",
+                            "incruit":  "1918"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "원주시",
+                            "saramin":  "109090",
+                            "jobkorea":  "A090",
+                            "incruit":  "1919"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "인제군",
+                            "saramin":  "109100",
+                            "jobkorea":  "A100",
+                            "incruit":  "1920"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "정선군",
+                            "saramin":  "109110",
+                            "jobkorea":  "A110",
+                            "incruit":  "1921"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "철원군",
+                            "saramin":  "109120",
+                            "jobkorea":  "A120",
+                            "incruit":  "1922"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "춘천시",
+                            "saramin":  "109130",
+                            "jobkorea":  "A130",
+                            "incruit":  "1923"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "태백시",
+                            "saramin":  "109140",
+                            "jobkorea":  "A140",
+                            "incruit":  "1924"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "평창군",
+                            "saramin":  "109150",
+                            "jobkorea":  "A150",
+                            "incruit":  "1925"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "홍천군",
+                            "saramin":  "109160",
+                            "jobkorea":  "A160",
+                            "incruit":  "1926"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "화천군",
+                            "saramin":  "109170",
+                            "jobkorea":  "A170",
+                            "incruit":  "1927"
+                        },
+                        {
+                            "parent":  "강원",
+                            "name":  "횡성군",
+                            "saramin":  "109180",
+                            "jobkorea":  "A180",
+                            "incruit":  "1928"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "거제시",
+                            "saramin":  "110010",
+                            "jobkorea":  "C010",
+                            "incruit":  "2511"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "거창군",
+                            "saramin":  "110020",
+                            "jobkorea":  "C020",
+                            "incruit":  "2512"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "고성군",
+                            "saramin":  "110030",
+                            "jobkorea":  "C030",
+                            "incruit":  "2513"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "김해시",
+                            "saramin":  "110040",
+                            "jobkorea":  "C040",
+                            "incruit":  "2514"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "남해군",
+                            "saramin":  "110050",
+                            "jobkorea":  "C050",
+                            "incruit":  "2515"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "창원시 마산회원구",
+                            "saramin":  "110053",
+                            "jobkorea":  "C162",
+                            "incruit":  "2516"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "창원시 마산합포구",
+                            "saramin":  "110055",
+                            "jobkorea":  "C160",
+                            "incruit":  "2531"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "창원시 성산구",
+                            "saramin":  "110057",
+                            "jobkorea":  "C164",
+                            "incruit":  "2532"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "창원시 의창구",
+                            "saramin":  "110059",
+                            "jobkorea":  "C166",
+                            "incruit":  "2525"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "밀양시",
+                            "saramin":  "110070",
+                            "jobkorea":  "C080",
+                            "incruit":  "2517"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "사천시",
+                            "saramin":  "110080",
+                            "jobkorea":  "C090",
+                            "incruit":  "2518"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "산청군",
+                            "saramin":  "110090",
+                            "jobkorea":  "C100",
+                            "incruit":  "2519"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "양산시",
+                            "saramin":  "110100",
+                            "jobkorea":  "C110",
+                            "incruit":  "2520"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "의령군",
+                            "saramin":  "110110",
+                            "jobkorea":  "C120",
+                            "incruit":  "2521"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "진주시",
+                            "saramin":  "110120",
+                            "jobkorea":  "C130",
+                            "incruit":  "2522"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "창원시 진해구",
+                            "saramin":  "110130",
+                            "jobkorea":  "C168",
+                            "incruit":  "2523"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "창녕군",
+                            "saramin":  "110140",
+                            "jobkorea":  "C150",
+                            "incruit":  "2524"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "창원시",
+                            "saramin":  "110150",
+                            "jobkorea":  null,
+                            "incruit":  null
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "통영시",
+                            "saramin":  "110160",
+                            "jobkorea":  "C170",
+                            "incruit":  "2526"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "하동군",
+                            "saramin":  "110170",
+                            "jobkorea":  "C180",
+                            "incruit":  "2527"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "함안군",
+                            "saramin":  "110180",
+                            "jobkorea":  "C190",
+                            "incruit":  "2528"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "함양군",
+                            "saramin":  "110190",
+                            "jobkorea":  "C200",
+                            "incruit":  "2529"
+                        },
+                        {
+                            "parent":  "경남",
+                            "name":  "합천군",
+                            "saramin":  "110200",
+                            "jobkorea":  "C210",
+                            "incruit":  "2530"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "경산시",
+                            "saramin":  "111010",
+                            "jobkorea":  "D010",
+                            "incruit":  "2411"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "경주시",
+                            "saramin":  "111020",
+                            "jobkorea":  "D020",
+                            "incruit":  "2412"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "고령군",
+                            "saramin":  "111030",
+                            "jobkorea":  "D030",
+                            "incruit":  "2413"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "구미시",
+                            "saramin":  "111040",
+                            "jobkorea":  "D040",
+                            "incruit":  "2414"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "군위군",
+                            "saramin":  "111050",
+                            "jobkorea":  null,
+                            "incruit":  null
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "김천시",
+                            "saramin":  "111060",
+                            "jobkorea":  "D060",
+                            "incruit":  "2416"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "문경시",
+                            "saramin":  "111070",
+                            "jobkorea":  "D070",
+                            "incruit":  "2417"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "봉화군",
+                            "saramin":  "111080",
+                            "jobkorea":  "D080",
+                            "incruit":  "2418"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "상주시",
+                            "saramin":  "111090",
+                            "jobkorea":  "D090",
+                            "incruit":  "2419"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "성주군",
+                            "saramin":  "111100",
+                            "jobkorea":  "D100",
+                            "incruit":  "2420"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "안동시",
+                            "saramin":  "111110",
+                            "jobkorea":  "D110",
+                            "incruit":  "2421"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "영덕군",
+                            "saramin":  "111120",
+                            "jobkorea":  "D120",
+                            "incruit":  "2422"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "영양군",
+                            "saramin":  "111130",
+                            "jobkorea":  "D130",
+                            "incruit":  "2423"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "영주시",
+                            "saramin":  "111140",
+                            "jobkorea":  "D140",
+                            "incruit":  "2424"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "영천시",
+                            "saramin":  "111150",
+                            "jobkorea":  "D150",
+                            "incruit":  "2425"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "예천군",
+                            "saramin":  "111160",
+                            "jobkorea":  "D160",
+                            "incruit":  "2426"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "울릉군",
+                            "saramin":  "111170",
+                            "jobkorea":  "D170",
+                            "incruit":  "2427"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "울진군",
+                            "saramin":  "111180",
+                            "jobkorea":  "D180",
+                            "incruit":  "2428"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "의성군",
+                            "saramin":  "111190",
+                            "jobkorea":  "D190",
+                            "incruit":  "2429"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "청도군",
+                            "saramin":  "111200",
+                            "jobkorea":  "D200",
+                            "incruit":  "2430"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "청송군",
+                            "saramin":  "111210",
+                            "jobkorea":  "D210",
+                            "incruit":  "2431"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "칠곡군",
+                            "saramin":  "111220",
+                            "jobkorea":  "D220",
+                            "incruit":  "2432"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "포항시",
+                            "saramin":  "111230",
+                            "jobkorea":  null,
+                            "incruit":  null
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "포항시 남구",
+                            "saramin":  "111240",
+                            "jobkorea":  "D230",
+                            "incruit":  "2433"
+                        },
+                        {
+                            "parent":  "경북",
+                            "name":  "포항시 북구",
+                            "saramin":  "111250",
+                            "jobkorea":  "D240",
+                            "incruit":  "2434"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "강진군",
+                            "saramin":  "112010",
+                            "jobkorea":  "L010",
+                            "incruit":  "2311"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "고흥군",
+                            "saramin":  "112020",
+                            "jobkorea":  "L020",
+                            "incruit":  "2312"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "곡성군",
+                            "saramin":  "112030",
+                            "jobkorea":  "L030",
+                            "incruit":  "2313"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "광양시",
+                            "saramin":  "112040",
+                            "jobkorea":  "L040",
+                            "incruit":  "2314"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "구례군",
+                            "saramin":  "112050",
+                            "jobkorea":  "L050",
+                            "incruit":  "2315"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "나주시",
+                            "saramin":  "112060",
+                            "jobkorea":  "L060",
+                            "incruit":  "2316"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "담양군",
+                            "saramin":  "112070",
+                            "jobkorea":  "L070",
+                            "incruit":  "2317"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "목포시",
+                            "saramin":  "112080",
+                            "jobkorea":  "L080",
+                            "incruit":  "2318"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "무안군",
+                            "saramin":  "112090",
+                            "jobkorea":  "L090",
+                            "incruit":  "2319"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "보성군",
+                            "saramin":  "112100",
+                            "jobkorea":  "L100",
+                            "incruit":  "2320"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "순천시",
+                            "saramin":  "112110",
+                            "jobkorea":  "L110",
+                            "incruit":  "2321"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "신안군",
+                            "saramin":  "112120",
+                            "jobkorea":  "L120",
+                            "incruit":  "2322"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "여수시",
+                            "saramin":  "112130",
+                            "jobkorea":  "L130",
+                            "incruit":  "2323"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "영광군",
+                            "saramin":  "112140",
+                            "jobkorea":  "L140",
+                            "incruit":  "2324"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "영암군",
+                            "saramin":  "112150",
+                            "jobkorea":  "L150",
+                            "incruit":  "2325"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "완도군",
+                            "saramin":  "112160",
+                            "jobkorea":  "L160",
+                            "incruit":  "2326"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "장성군",
+                            "saramin":  "112170",
+                            "jobkorea":  "L170",
+                            "incruit":  "2327"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "장흥군",
+                            "saramin":  "112180",
+                            "jobkorea":  "L180",
+                            "incruit":  "2328"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "진도군",
+                            "saramin":  "112190",
+                            "jobkorea":  "L190",
+                            "incruit":  "2329"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "함평군",
+                            "saramin":  "112200",
+                            "jobkorea":  "L200",
+                            "incruit":  "2330"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "해남군",
+                            "saramin":  "112210",
+                            "jobkorea":  "L210",
+                            "incruit":  "2331"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "화순군",
+                            "saramin":  "112220",
+                            "jobkorea":  "L220",
+                            "incruit":  "2332"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "광산구",
+                            "saramin":  "112230",
+                            "jobkorea":  "L230",
+                            "incruit":  "2333"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "남구",
+                            "saramin":  "112240",
+                            "jobkorea":  "L240",
+                            "incruit":  "2334"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "동구",
+                            "saramin":  "112250",
+                            "jobkorea":  "L250",
+                            "incruit":  "2335"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "북구",
+                            "saramin":  "112260",
+                            "jobkorea":  "L260",
+                            "incruit":  "2336"
+                        },
+                        {
+                            "parent":  "전남광주",
+                            "name":  "서구",
+                            "saramin":  "112270",
+                            "jobkorea":  "L270",
+                            "incruit":  "2337"
+                        },
+                        {
+                            "parent":  "전북",
+                            "name":  "고창군",
+                            "saramin":  "113010",
+                            "jobkorea":  "M010",
+                            "incruit":  "2211"
+                        },
+                        {
+                            "parent":  "전북",
+                            "name":  "군산시",
+                            "saramin":  "113020",
+                            "jobkorea":  "M020",
+                            "incruit":  "2212"
+                        },
+                        {
+                            "parent":  "전북",
+                            "name":  "김제시",
+                            "saramin":  "113030",
+                            "jobkorea":  "M030",
+                            "incruit":  "2213"
+                        },
+                        {
+                            "parent":  "전북",
+                            "name":  "남원시",
+                            "saramin":  "113040",
+                            "jobkorea":  "M040",
+                            "incruit":  "2214"
+                        },
+                        {
+                            "parent":  "전북",
+                            "name":  "무주군",
+                            "saramin":  "113050",
+                            "jobkorea":  "M050",
+                            "incruit":  "2215"
+                        },
+                        {
+                            "parent":  "전북",
+                            "name":  "부안군",
+                            "saramin":  "113060",
+                            "jobkorea":  "M060",
+                            "incruit":  "2216"
+                        },
+                        {
+                            "parent":  "전북",
+                            "name":  "순창군",
+                            "saramin":  "113070",
+                            "jobkorea":  "M070",
+                            "incruit":  "2217"
+                        },
+                        {
+                            "parent":  "전북",
+                            "name":  "완주군",
+                            "saramin":  "113080",
+                            "jobkorea":  "M080",
+                            "incruit":  "2218"
+                        },
+                        {
+                            "parent":  "전북",
+                            "name":  "익산시",
+                            "saramin":  "113090",
+                            "jobkorea":  "M090",
+                            "incruit":  "2219"
+                        },
+                        {
+                            "parent":  "전북",
+                            "name":  "임실군",
+                            "saramin":  "113100",
+                            "jobkorea":  "M100",
+                            "incruit":  "2220"
+                        },
+                        {
+                            "parent":  "전북",
+                            "name":  "장수군",
+                            "saramin":  "113110",
+                            "jobkorea":  "M110",
+                            "incruit":  "2221"
+                        },
+                        {
+                            "parent":  "전북",
+                            "name":  "전주시",
+                            "saramin":  "113120",
+                            "jobkorea":  null,
+                            "incruit":  null
+                        },
+                        {
+                            "parent":  "전북",
+                            "name":  "전주시 덕진구",
+                            "saramin":  "113130",
+                            "jobkorea":  "M120",
+                            "incruit":  "2222"
+                        },
+                        {
+                            "parent":  "전북",
+                            "name":  "전주시 완산구",
+                            "saramin":  "113140",
+                            "jobkorea":  "M130",
+                            "incruit":  "2225"
+                        },
+                        {
+                            "parent":  "전북",
+                            "name":  "정읍시",
+                            "saramin":  "113150",
+                            "jobkorea":  "M140",
+                            "incruit":  "2223"
+                        },
+                        {
+                            "parent":  "전북",
+                            "name":  "진안군",
+                            "saramin":  "113160",
+                            "jobkorea":  "M150",
+                            "incruit":  "2224"
+                        },
+                        {
+                            "parent":  "충북",
+                            "name":  "괴산군",
+                            "saramin":  "114010",
+                            "jobkorea":  "P010",
+                            "incruit":  "2011"
+                        },
+                        {
+                            "parent":  "충북",
+                            "name":  "단양군",
+                            "saramin":  "114020",
+                            "jobkorea":  "P020",
+                            "incruit":  "2012"
+                        },
+                        {
+                            "parent":  "충북",
+                            "name":  "보은군",
+                            "saramin":  "114030",
+                            "jobkorea":  "P030",
+                            "incruit":  "2013"
+                        },
+                        {
+                            "parent":  "충북",
+                            "name":  "영동군",
+                            "saramin":  "114040",
+                            "jobkorea":  "P040",
+                            "incruit":  "2014"
+                        },
+                        {
+                            "parent":  "충북",
+                            "name":  "옥천군",
+                            "saramin":  "114050",
+                            "jobkorea":  "P050",
+                            "incruit":  "2015"
+                        },
+                        {
+                            "parent":  "충북",
+                            "name":  "음성군",
+                            "saramin":  "114060",
+                            "jobkorea":  "P060",
+                            "incruit":  "2016"
+                        },
+                        {
+                            "parent":  "충북",
+                            "name":  "제천시",
+                            "saramin":  "114070",
+                            "jobkorea":  "P070",
+                            "incruit":  "2017"
+                        },
+                        {
+                            "parent":  "충북",
+                            "name":  "증평군",
+                            "saramin":  "114080",
+                            "jobkorea":  "P130",
+                            "incruit":  "2023"
+                        },
+                        {
+                            "parent":  "충북",
+                            "name":  "진천군",
+                            "saramin":  "114090",
+                            "jobkorea":  "P080",
+                            "incruit":  "2018"
+                        },
+                        {
+                            "parent":  "충북",
+                            "name":  "청원군",
+                            "saramin":  "114100",
+                            "jobkorea":  null,
+                            "incruit":  null
+                        },
+                        {
+                            "parent":  "충북",
+                            "name":  "청주시",
+                            "saramin":  "114110",
+                            "jobkorea":  null,
+                            "incruit":  null
+                        },
+                        {
+                            "parent":  "충북",
+                            "name":  "청주시 상당구",
+                            "saramin":  "114120",
+                            "jobkorea":  "P100",
+                            "incruit":  "2020"
+                        },
+                        {
+                            "parent":  "충북",
+                            "name":  "청주시 흥덕구",
+                            "saramin":  "114130",
+                            "jobkorea":  "P110",
+                            "incruit":  "2022"
+                        },
+                        {
+                            "parent":  "충북",
+                            "name":  "충주시",
+                            "saramin":  "114140",
+                            "jobkorea":  "P120",
+                            "incruit":  "2021"
+                        },
+                        {
+                            "parent":  "충북",
+                            "name":  "청주시 청원구",
+                            "saramin":  "114150",
+                            "jobkorea":  "P090",
+                            "incruit":  "2025"
+                        },
+                        {
+                            "parent":  "충북",
+                            "name":  "청주시 서원구",
+                            "saramin":  "114160",
+                            "jobkorea":  "P101",
+                            "incruit":  "2024"
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "계룡시",
+                            "saramin":  "115010",
+                            "jobkorea":  "O160",
+                            "incruit":  "2126"
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "공주시",
+                            "saramin":  "115020",
+                            "jobkorea":  "O010",
+                            "incruit":  "2111"
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "금산군",
+                            "saramin":  "115030",
+                            "jobkorea":  "O020",
+                            "incruit":  "2112"
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "논산시",
+                            "saramin":  "115040",
+                            "jobkorea":  "O030",
+                            "incruit":  "2113"
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "당진시",
+                            "saramin":  "115050",
+                            "jobkorea":  "O040",
+                            "incruit":  "2114"
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "보령시",
+                            "saramin":  "115060",
+                            "jobkorea":  "O050",
+                            "incruit":  "2115"
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "부여군",
+                            "saramin":  "115070",
+                            "jobkorea":  "O060",
+                            "incruit":  "2116"
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "서산시",
+                            "saramin":  "115080",
+                            "jobkorea":  "O070",
+                            "incruit":  "2117"
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "서천군",
+                            "saramin":  "115090",
+                            "jobkorea":  "O080",
+                            "incruit":  "2118"
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "아산시",
+                            "saramin":  "115100",
+                            "jobkorea":  "O090",
+                            "incruit":  "2119"
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "연기군",
+                            "saramin":  "115110",
+                            "jobkorea":  null,
+                            "incruit":  null
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "예산군",
+                            "saramin":  "115120",
+                            "jobkorea":  "O110",
+                            "incruit":  "2121"
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "천안시",
+                            "saramin":  "115130",
+                            "jobkorea":  null,
+                            "incruit":  null
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "천안시 동남구",
+                            "saramin":  "115133",
+                            "jobkorea":  "O120",
+                            "incruit":  "2122"
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "천안시 서북구",
+                            "saramin":  "115135",
+                            "jobkorea":  "O121",
+                            "incruit":  "2127"
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "청양군",
+                            "saramin":  "115140",
+                            "jobkorea":  "O130",
+                            "incruit":  "2123"
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "태안군",
+                            "saramin":  "115150",
+                            "jobkorea":  "O140",
+                            "incruit":  "2124"
+                        },
+                        {
+                            "parent":  "충남",
+                            "name":  "홍성군",
+                            "saramin":  "115160",
+                            "jobkorea":  "O150",
+                            "incruit":  "2125"
+                        },
+                        {
+                            "parent":  "제주",
+                            "name":  "서귀포시",
+                            "saramin":  "116030",
+                            "jobkorea":  "N030",
+                            "incruit":  "2613"
+                        },
+                        {
+                            "parent":  "제주",
+                            "name":  "제주시",
+                            "saramin":  "116040",
+                            "jobkorea":  "N040",
+                            "incruit":  "2614"
+                        }
+                    ]
+}

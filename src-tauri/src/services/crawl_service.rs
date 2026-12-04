@@ -210,14 +210,21 @@ impl CrawlService {
             return Ok(empty_crawl_and_rank_summary());
         }
 
-        // 4단계: 고유 키워드별로 CrawlManager::crawl_all_platforms를 join_all로 병렬 실행(세마포어 공유 및 결함 격리)
+        // 4단계: 선호 근무 지역을 3사 지역 코드로 변환한 뒤 고유 키워드별로 병렬 크롤링 실행
+        let location_codes =
+            crate::helpers::location_helper::resolve_locations(&settings.preferred_locations);
         let crawl_tasks = unique_keywords.iter().map(|kw| {
             let keyword = kw.clone();
             let task_trace_id = resolved_trace_id.clone();
+            let task_locations = &location_codes;
             async move {
                 let result = self
                     .crawl_manager
-                    .crawl_all_platforms(std::slice::from_ref(&keyword), &task_trace_id)
+                    .crawl_all_platforms_with_locations(
+                        std::slice::from_ref(&keyword),
+                        task_locations,
+                        &task_trace_id,
+                    )
                     .await;
                 (keyword, result)
             }

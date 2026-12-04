@@ -8,3 +8,6 @@ pub mod tech_stack_helper;
 
 /// 3사 채용 플랫폼 검색 URL 및 Form-Data 페이로드 조립 헬퍼 모듈.
 pub mod query_builder_helper;
+
+/// 3사(사람인·잡코리아·인크루트) 지역 코드 매핑 사전 로드 및 선호 지역 정규화 헬퍼 모듈.
+pub mod location_helper;
