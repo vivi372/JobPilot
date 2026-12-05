@@ -2,7 +2,7 @@
 //!
 //! - 목적: 요청 페이로드의 필수 입력 검증, 분산 추적 식별자(`trace_id`) 스팬 바인딩 및 `LlmService` 위임과 표준 응답 변환만 담당하며, 직접적인 SQL 쿼리나 HTTP 호출을 수행하지 않습니다.
 
-use crate::models::{GenerateKeywordsRequest, JobProfile};
+use crate::models::{CareerFilter, GenerateKeywordsRequest, JobProfile};
 use crate::repositories::{DbPool, ProfileRepository};
 use crate::services::LlmService;
 use crate::utils::error_util::{AppDomain, AppErrorResponse, UxTag};
@@ -109,6 +109,7 @@ pub fn save_profile(
     saramin_resume_title: Option<String>,
     jobkorea_resume_title: Option<String>,
     incruit_resume_title: Option<String>,
+    career_filter: Option<CareerFilter>,
     is_active: Option<bool>,
     trace_id: Option<String>,
 ) -> Result<JobProfile, AppErrorResponse> {
@@ -135,6 +136,7 @@ pub fn save_profile(
         saramin_resume_title,
         jobkorea_resume_title,
         incruit_resume_title,
+        career_filter: career_filter.unwrap_or_default(),
         is_active: is_active.unwrap_or(true),
         created_at: None,
         updated_at: None,

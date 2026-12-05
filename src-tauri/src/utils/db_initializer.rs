@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS job_profiles (
     saramin_resume_title TEXT,
     jobkorea_resume_title TEXT,
     incruit_resume_title TEXT,
+    career_min INTEGER NOT NULL DEFAULT 0,
+    career_max INTEGER,
+    include_newbie INTEGER NOT NULL DEFAULT 1,
+    include_irrelevant INTEGER NOT NULL DEFAULT 1,
     is_active INTEGER NOT NULL DEFAULT 1,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -115,6 +119,7 @@ pub fn initialize_database(conn: &rusqlite::Connection, trace_id: &str) -> Resul
     })?;
 
     ensure_app_settings_linked_social_column(conn, &resolved_trace_id)?;
+    ensure_job_profiles_career_columns(conn, &resolved_trace_id)?;
 
     let deleted_incruit = conn
         .execute("DELETE FROM job_postings WHERE platform = 'INCRUIT'", [])
@@ -197,6 +202,81 @@ fn ensure_app_settings_linked_social_column(
                 err,
             )
         })?;
+    }
+
+    Ok(())
+}
+
+/// 기존 DB에 `job_profiles`의 경력 조건 컬럼(`career_min`, `career_max`, `include_newbie`, `include_irrelevant`)이 없을 경우 멱등하게 추가합니다.
+#[allow(clippy::result_large_err)]
+fn ensure_job_profiles_career_columns(
+    conn: &rusqlite::Connection,
+    trace_id: &str,
+) -> Result<(), AppError> {
+    let mut stmt = conn
+        .prepare("PRAGMA table_info(job_profiles)")
+        .map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("job_profiles 스키마 점검에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })?;
+    let columns = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("job_profiles 컬럼 목록 조회에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })?;
+
+    let mut existing = std::collections::HashSet::new();
+    for col in columns {
+        let name = col.map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("job_profiles 컬럼명 읽기에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })?;
+        existing.insert(name);
+    }
+
+    let migrations = [
+        (
+            "career_min",
+            "ALTER TABLE job_profiles ADD COLUMN career_min INTEGER NOT NULL DEFAULT 0",
+        ),
+        (
+            "career_max",
+            "ALTER TABLE job_profiles ADD COLUMN career_max INTEGER",
+        ),
+        (
+            "include_newbie",
+            "ALTER TABLE job_profiles ADD COLUMN include_newbie INTEGER NOT NULL DEFAULT 1",
+        ),
+        (
+            "include_irrelevant",
+            "ALTER TABLE job_profiles ADD COLUMN include_irrelevant INTEGER NOT NULL DEFAULT 1",
+        ),
+    ];
+
+    for (col_name, alter_sql) in migrations {
+        if !existing.contains(col_name) {
+            conn.execute(alter_sql, []).map_err(|err| {
+                AppError::database(
+                    "MIGRATION_FAILED",
+                    format!("{col_name} 컬럼 추가에 실패했습니다: {err}"),
+                    trace_id,
+                    err,
+                )
+            })?;
+        }
     }
 
     Ok(())

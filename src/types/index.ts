@@ -34,6 +34,7 @@ export type {
   UseJobPostingsResult,
 } from "./job";
 export type {
+  CareerFilter,
   GenerateKeywordsCommandArgs,
   GenerateKeywordsParams,
   JobProfile,

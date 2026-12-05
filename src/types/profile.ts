@@ -1,4 +1,28 @@
 /**
+ * 직무 프로필별 통합 경력 조건 필터 인터페이스.
+ */
+export interface CareerFilter {
+  /** 최소 경력 연차 (0: 신입, 1~20: 연차) */
+  career_min: number;
+  /** 최대 경력 연차 (1~20, null은 '제한 없음') */
+  career_max: number | null;
+  /** 신입 포함 여부 (기본값: true) */
+  include_newbie: boolean;
+  /** 경력무관 포함 여부 (기본값: true) */
+  include_irrelevant: boolean;
+}
+
+/**
+ * 신규/기본 프로필에 적용할 기본 경력 조건 필터.
+ */
+export const DEFAULT_CAREER_FILTER: CareerFilter = {
+  career_min: 0,
+  career_max: null,
+  include_newbie: true,
+  include_irrelevant: true,
+};
+
+/**
  * 사용자 직무 프로필(`job_profiles`) 엔티티 인터페이스.
  */
 export interface JobProfile {
@@ -18,6 +42,8 @@ export interface JobProfile {
   jobkorea_resume_title: string | null;
   /** 인크루트 자동 지원 시 선택할 이력서 제목 (미설정 시 null) */
   incruit_resume_title: string | null;
+  /** 프로필별 통합 경력 조건 필터 (선택 사항, 미지정 시 기본값 사용) */
+  career_filter?: CareerFilter;
   /** 프로필 활성화 여부 */
   is_active: boolean;
   /** DB 레코드 최초 생성 시각 문자열 */
@@ -46,6 +72,8 @@ export interface SaveProfileInput {
   jobkorea_resume_title: string | null;
   /** 인크루트 매칭 이력서 제목 (미설정 시 null) */
   incruit_resume_title: string | null;
+  /** 프로필별 통합 경력 조건 필터 (선택 사항) */
+  career_filter?: CareerFilter;
   /** 프로필 활성화 여부 (선택 사항) */
   is_active?: boolean;
 }

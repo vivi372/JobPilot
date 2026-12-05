@@ -27,6 +27,9 @@ pub mod incruit_crawler;
 /// 3사 병렬 목록 수집 및 상세 페이지 Lazy 수집을 조율하는 오케스트레이터 모듈.
 pub mod crawl_manager;
 
+/// 통합 경력 조건(`CareerFilter`)을 사람인·잡코리아 검색 파라미터로 변환하는 순수 매퍼 모듈.
+pub mod career_mapper;
+
 #[allow(unused_imports)] // Task 05(서비스 파이프라인) 및 통합 테스트에서 사용 예정
 pub use crawl_manager::CrawlManager;
 #[allow(unused_imports)] // Task 05(랭킹 모델·필터/랭킹 서비스) 및 통합 테스트에서 사용 예정

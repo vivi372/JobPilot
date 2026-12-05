@@ -12,7 +12,9 @@ import {
   X,
 } from "lucide-react";
 import { extractErrorMessage } from "../../services/tauri-client";
-import type { JobProfile, SaveProfileInput } from "../../types";
+import type { CareerFilter, JobProfile, SaveProfileInput } from "../../types";
+import { DEFAULT_CAREER_FILTER } from "../../types/profile";
+import { CareerFilterSection } from "./CareerFilterSection";
 
 /**
  * 직무 프로필 관리 탭(`ProfileSettingsTab`) 컴포넌트의 Props 인터페이스.
@@ -51,6 +53,7 @@ function createDraftFromProfile(profile: JobProfile | null): SaveProfileInput {
       saramin_resume_title: "",
       jobkorea_resume_title: "",
       incruit_resume_title: "",
+      career_filter: { ...DEFAULT_CAREER_FILTER },
       is_active: true,
     };
   }
@@ -64,6 +67,9 @@ function createDraftFromProfile(profile: JobProfile | null): SaveProfileInput {
     saramin_resume_title: profile.saramin_resume_title ?? "",
     jobkorea_resume_title: profile.jobkorea_resume_title ?? "",
     incruit_resume_title: profile.incruit_resume_title ?? "",
+    career_filter: profile.career_filter
+      ? { ...profile.career_filter }
+      : { ...DEFAULT_CAREER_FILTER },
     is_active: profile.is_active,
   };
 }
@@ -724,6 +730,18 @@ export function ProfileSettingsTab({
             </button>
           </div>
         </div>
+
+        {/* 경력 조건 필터 (최소~최대 드롭다운 + 신입/경력무관 체크박스) */}
+        <CareerFilterSection
+          value={draft.career_filter ?? DEFAULT_CAREER_FILTER}
+          disabled={isBusy}
+          onChange={(nextCareerFilter: CareerFilter) =>
+            setDraft((prev) => ({
+              ...prev,
+              career_filter: nextCareerFilter,
+            }))
+          }
+        />
 
         {/* 채용 플랫폼별 매핑 이력서 제목 입력란 */}
         <div className="space-y-2 pt-2 border-t border-[#1A2D4B]">

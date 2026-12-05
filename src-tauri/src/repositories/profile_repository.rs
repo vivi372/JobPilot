@@ -2,7 +2,7 @@
 
 use rusqlite::OptionalExtension;
 
-use crate::models::JobProfile;
+use crate::models::{CareerFilter, JobProfile};
 use crate::repositories::{
     db_not_found, db_query_error, deserialize_string_vec, lock_conn, log_sql,
     serialize_string_vec, DbPool,
@@ -21,6 +21,10 @@ type RawProfileTuple = (
     Option<String>,
     Option<String>,
     Option<String>,
+    i64,
+    Option<i64>,
+    i64,
+    i64,
     i64,
     Option<String>,
     Option<String>,
@@ -45,6 +49,10 @@ fn extract_raw_profile(row: &rusqlite::Row<'_>) -> Result<RawProfileTuple, rusql
         row.get(8)?,
         row.get(9)?,
         row.get(10)?,
+        row.get(11)?,
+        row.get(12)?,
+        row.get(13)?,
+        row.get(14)?,
     ))
 }
 
@@ -65,6 +73,10 @@ fn map_raw_profile(raw: RawProfileTuple, trace_id: &str) -> Result<JobProfile, A
         saramin_resume_title,
         jobkorea_resume_title,
         incruit_resume_title,
+        career_min_int,
+        career_max_int,
+        include_newbie_int,
+        include_irrelevant_int,
         is_active_int,
         created_at,
         updated_at,
@@ -73,6 +85,12 @@ fn map_raw_profile(raw: RawProfileTuple, trace_id: &str) -> Result<JobProfile, A
     let tech_tags = deserialize_string_vec(tech_tags_json, "tech_tags", trace_id)?;
     let search_keywords =
         deserialize_string_vec(search_keywords_json, "search_keywords", trace_id)?;
+    let career_filter = CareerFilter {
+        career_min: u8::try_from(career_min_int.clamp(0, 20)).unwrap_or(0),
+        career_max: career_max_int.map(|v| u8::try_from(v.clamp(1, 20)).unwrap_or(20)),
+        include_newbie: include_newbie_int != 0,
+        include_irrelevant: include_irrelevant_int != 0,
+    };
 
     Ok(JobProfile {
         id: Some(id),
@@ -83,6 +101,7 @@ fn map_raw_profile(raw: RawProfileTuple, trace_id: &str) -> Result<JobProfile, A
         saramin_resume_title,
         jobkorea_resume_title,
         incruit_resume_title,
+        career_filter,
         is_active: is_active_int != 0,
         created_at,
         updated_at,
@@ -118,7 +137,15 @@ impl ProfileRepository {
         // SQLite에는 불리언 전용 타입이 없으므로 INTEGER(1/0)로 명시 변환합니다.
         let is_active_int: i64 = i64::from(profile.is_active);
 
-        let sql = "INSERT INTO job_profiles (profile_name, portfolio_url, tech_tags, search_keywords, saramin_resume_title, jobkorea_resume_title, incruit_resume_title, is_active) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
+        let career_min_int: i64 = i64::from(profile.career_filter.career_min.min(20));
+        let career_max_int: Option<i64> = profile
+            .career_filter
+            .career_max
+            .map(|v| i64::from(v.clamp(1, 20)));
+        let include_newbie_int: i64 = i64::from(profile.career_filter.include_newbie);
+        let include_irrelevant_int: i64 = i64::from(profile.career_filter.include_irrelevant);
+
+        let sql = "INSERT INTO job_profiles (profile_name, portfolio_url, tech_tags, search_keywords, saramin_resume_title, jobkorea_resume_title, incruit_resume_title, career_min, career_max, include_newbie, include_irrelevant, is_active) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)";
         log_sql(
             &resolved_trace_id,
             sql,
@@ -130,6 +157,10 @@ impl ProfileRepository {
                 &profile.saramin_resume_title,
                 &profile.jobkorea_resume_title,
                 &profile.incruit_resume_title,
+                &career_min_int,
+                &career_max_int,
+                &include_newbie_int,
+                &include_irrelevant_int,
                 &is_active_int,
             ],
         );
@@ -146,6 +177,10 @@ impl ProfileRepository {
                     &profile.saramin_resume_title,
                     &profile.jobkorea_resume_title,
                     &profile.incruit_resume_title,
+                    career_min_int,
+                    career_max_int,
+                    include_newbie_int,
+                    include_irrelevant_int,
                     is_active_int,
                 ],
             )
@@ -176,7 +211,7 @@ impl ProfileRepository {
         let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
         tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
 
-        let sql = "SELECT id, profile_name, portfolio_url, tech_tags, search_keywords, saramin_resume_title, jobkorea_resume_title, incruit_resume_title, is_active, created_at, updated_at FROM job_profiles WHERE id = ?1";
+        let sql = "SELECT id, profile_name, portfolio_url, tech_tags, search_keywords, saramin_resume_title, jobkorea_resume_title, incruit_resume_title, career_min, career_max, include_newbie, include_irrelevant, is_active, created_at, updated_at FROM job_profiles WHERE id = ?1";
         log_sql(&resolved_trace_id, sql, &[&id]);
 
         let guard = lock_conn(conn, &resolved_trace_id)?;
@@ -235,7 +270,7 @@ impl ProfileRepository {
         let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
         tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
 
-        let sql = "SELECT id, profile_name, portfolio_url, tech_tags, search_keywords, saramin_resume_title, jobkorea_resume_title, incruit_resume_title, is_active, created_at, updated_at FROM job_profiles WHERE is_active = 1 ORDER BY id ASC";
+        let sql = "SELECT id, profile_name, portfolio_url, tech_tags, search_keywords, saramin_resume_title, jobkorea_resume_title, incruit_resume_title, career_min, career_max, include_newbie, include_irrelevant, is_active, created_at, updated_at FROM job_profiles WHERE is_active = 1 ORDER BY id ASC";
         let empty_params: [&dyn std::fmt::Debug; 0] = [];
         log_sql(&resolved_trace_id, sql, &empty_params);
 
@@ -301,7 +336,15 @@ impl ProfileRepository {
             serialize_string_vec(&profile.search_keywords, "search_keywords", &resolved_trace_id)?;
         let is_active_int: i64 = i64::from(profile.is_active);
 
-        let sql = "UPDATE job_profiles SET profile_name = ?1, portfolio_url = ?2, tech_tags = ?3, search_keywords = ?4, saramin_resume_title = ?5, jobkorea_resume_title = ?6, incruit_resume_title = ?7, is_active = ?8, updated_at = CURRENT_TIMESTAMP WHERE id = ?9";
+        let career_min_int: i64 = i64::from(profile.career_filter.career_min.min(20));
+        let career_max_int: Option<i64> = profile
+            .career_filter
+            .career_max
+            .map(|v| i64::from(v.clamp(1, 20)));
+        let include_newbie_int: i64 = i64::from(profile.career_filter.include_newbie);
+        let include_irrelevant_int: i64 = i64::from(profile.career_filter.include_irrelevant);
+
+        let sql = "UPDATE job_profiles SET profile_name = ?1, portfolio_url = ?2, tech_tags = ?3, search_keywords = ?4, saramin_resume_title = ?5, jobkorea_resume_title = ?6, incruit_resume_title = ?7, career_min = ?8, career_max = ?9, include_newbie = ?10, include_irrelevant = ?11, is_active = ?12, updated_at = CURRENT_TIMESTAMP WHERE id = ?13";
         log_sql(
             &resolved_trace_id,
             sql,
@@ -313,6 +356,10 @@ impl ProfileRepository {
                 &profile.saramin_resume_title,
                 &profile.jobkorea_resume_title,
                 &profile.incruit_resume_title,
+                &career_min_int,
+                &career_max_int,
+                &include_newbie_int,
+                &include_irrelevant_int,
                 &is_active_int,
                 &profile_id,
             ],
@@ -330,6 +377,10 @@ impl ProfileRepository {
                     &profile.saramin_resume_title,
                     &profile.jobkorea_resume_title,
                     &profile.incruit_resume_title,
+                    career_min_int,
+                    career_max_int,
+                    include_newbie_int,
+                    include_irrelevant_int,
                     is_active_int,
                     profile_id,
                 ],
@@ -412,6 +463,7 @@ mod tests {
             saramin_resume_title: Some("러스트 백엔드 이력서".to_string()),
             jobkorea_resume_title: Some("Rust/Go 서버 개발자".to_string()),
             incruit_resume_title: None,
+            career_filter: CareerFilter::default(),
             is_active,
             created_at: None,
             updated_at: None,

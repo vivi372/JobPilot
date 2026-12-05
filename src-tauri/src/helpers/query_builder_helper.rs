@@ -1,6 +1,10 @@
 //! 3사 채용 플랫폼(사람인·잡코리아·인크루트) 검색 요청 URL 및 POST Form-Data 페이로드를 조립하는 헬퍼 모듈.
 
+use crate::crawlers::career_mapper::{
+    map_career_to_jobkorea_codes, map_career_to_saramin_params,
+};
 use crate::helpers::location_helper::PlatformLocationCodes;
+use crate::models::CareerFilter;
 use crate::utils::{error_util::AppError, trace_util};
 
 /// 사람인 통합 검색 기본 엔드포인트 URL.
@@ -147,6 +151,29 @@ pub fn build_saramin_search_url_with_locations(
     ))
 }
 
+/// 지정한 기준 URL, 동적 지역 코드(`PlatformLocationCodes`), 통합 경력 조건(`CareerFilter`)을 사용해 사람인 GET 검색 URL을 조립합니다.
+#[allow(clippy::result_large_err)]
+pub fn build_saramin_search_url_with_filters(
+    base_url: &str,
+    keyword: &str,
+    locations: &PlatformLocationCodes,
+    career: &CareerFilter,
+) -> Result<String, AppError> {
+    let normalized_base = validate_base_url(base_url)?;
+    let trimmed_kw = validate_and_trim_keyword(keyword)?;
+    let encoded_kw = encode_keyword_query_value(trimmed_kw)?;
+    let loc_mcd = if locations.saramin_codes.is_empty() {
+        "101000,102000".to_string()
+    } else {
+        locations.saramin_codes.join(",")
+    };
+    let career_params = map_career_to_saramin_params(career);
+
+    Ok(format!(
+        "{normalized_base}?searchword={encoded_kw}&loc_mcd={loc_mcd}&exp_cd=1,2&{career_params}&job_type=1"
+    ))
+}
+
 /// 잡코리아 AJAX 리스트 POST 요청에 전달할 결정적(ordered) Form-Data 키-값 쌍 목록을 조립합니다.
 ///
 /// - 목적: 수도권(`I000,B000`), 신입(`1`), 정규직(`1`), 정렬(`20`), 페이지 크기(`40`) 고정 조건과 정제된 키워드를 `Vec<(&'static str, String)>` 순서대로 생성합니다.
@@ -184,6 +211,31 @@ pub fn build_jobkorea_form_payload_with_locations(
         ("condition[textinclude]", trimmed_kw.to_string()),
         ("condition[local]", local_codes),
         ("condition[career]", "1".to_string()),
+        ("condition[jobtype]", "1".to_string()),
+        ("order", "20".to_string()),
+        ("pagesize", "40".to_string()),
+    ])
+}
+
+/// 동적 지역 코드(`PlatformLocationCodes`)와 통합 경력 조건(`CareerFilter`)을 반영해 잡코리아 AJAX POST Form-Data 페이로드를 조립합니다.
+#[allow(clippy::result_large_err)]
+pub fn build_jobkorea_form_payload_with_filters(
+    keyword: &str,
+    locations: &PlatformLocationCodes,
+    career: &CareerFilter,
+) -> Result<Vec<(&'static str, String)>, AppError> {
+    let trimmed_kw = validate_and_trim_keyword(keyword)?;
+    let local_codes = if locations.jobkorea_codes.is_empty() {
+        "I000,B000".to_string()
+    } else {
+        locations.jobkorea_codes.join(",")
+    };
+    let career_codes = map_career_to_jobkorea_codes(career);
+
+    Ok(vec![
+        ("condition[textinclude]", trimmed_kw.to_string()),
+        ("condition[local]", local_codes),
+        ("condition[career]", career_codes),
         ("condition[jobtype]", "1".to_string()),
         ("order", "20".to_string()),
         ("pagesize", "40".to_string()),

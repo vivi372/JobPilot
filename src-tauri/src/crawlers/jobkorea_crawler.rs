@@ -11,8 +11,10 @@ use crate::crawlers::{
 };
 use crate::helpers::location_helper::PlatformLocationCodes;
 use crate::helpers::query_builder_helper::{
-    build_jobkorea_form_payload_with_locations, build_jobkorea_list_url_with_base,
+    build_jobkorea_form_payload_with_filters, build_jobkorea_form_payload_with_locations,
+    build_jobkorea_list_url_with_base,
 };
+use crate::models::CareerFilter;
 use crate::utils::error_util::AppError;
 use crate::utils::trace_util;
 
@@ -96,6 +98,40 @@ impl JobKoreaCrawler {
 
         let endpoint = build_jobkorea_list_url_with_base(&self.base_url)?;
         let payload = build_jobkorea_form_payload_with_locations(keyword, locations)?;
+
+        let html = execute_text_request(
+            self.client
+                .post(&endpoint)
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header("Referer", "https://www.jobkorea.co.kr/Recruit/GI_List")
+                .form(&payload),
+            &self.semaphore,
+            "잡코리아",
+            &resolved_trace_id,
+        )
+        .await?;
+
+        let spawn_trace_id = resolved_trace_id.clone();
+        tokio::task::spawn_blocking(move || parse_jobkorea_html(&html, &spawn_trace_id))
+            .await
+            .map_err(|err| map_join_error(err, "잡코리아", &resolved_trace_id))?
+    }
+
+    /// 키워드, 동적 지역 코드(`PlatformLocationCodes`), 통합 경력 조건(`CareerFilter`)을 사용해 잡코리아 `_GI_List` AJAX POST 목록을 수집합니다.
+    #[tracing::instrument(skip(self), ret, err)]
+    #[allow(clippy::result_large_err)]
+    pub async fn fetch_list_with_filters(
+        &self,
+        keyword: &str,
+        locations: &PlatformLocationCodes,
+        career: &CareerFilter,
+        trace_id: &str,
+    ) -> Result<Vec<RawJobItem>, AppError> {
+        let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
+        tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+        let endpoint = build_jobkorea_list_url_with_base(&self.base_url)?;
+        let payload = build_jobkorea_form_payload_with_filters(keyword, locations, career)?;
 
         let html = execute_text_request(
             self.client

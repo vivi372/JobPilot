@@ -731,6 +731,7 @@ mod tests {
             saramin_resume_title: None,
             jobkorea_resume_title: None,
             incruit_resume_title: None,
+            career_filter: crate::models::CareerFilter::default(),
             is_active: true,
             created_at: None,
             updated_at: None,

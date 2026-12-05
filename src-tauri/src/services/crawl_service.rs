@@ -217,12 +217,14 @@ impl CrawlService {
             let keyword = kw.clone();
             let task_trace_id = resolved_trace_id.clone();
             let task_locations = &location_codes;
+            let task_career = &profile.career_filter;
             async move {
                 let result = self
                     .crawl_manager
-                    .crawl_all_platforms_with_locations(
+                    .crawl_all_platforms_with_filters(
                         std::slice::from_ref(&keyword),
                         task_locations,
+                        task_career,
                         &task_trace_id,
                     )
                     .await;
@@ -496,6 +498,7 @@ mod tests {
             saramin_resume_title: Some("러스트 백엔드 이력서".to_string()),
             jobkorea_resume_title: Some("백엔드 개발자 이력서".to_string()),
             incruit_resume_title: None,
+            career_filter: crate::models::CareerFilter::default(),
             is_active: true,
             created_at: None,
             updated_at: None,

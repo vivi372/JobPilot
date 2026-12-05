@@ -13,9 +13,11 @@ use crate::crawlers::{
 };
 use crate::helpers::location_helper::PlatformLocationCodes;
 use crate::helpers::query_builder_helper::{
-    build_saramin_search_url_with_base, build_saramin_search_url_with_locations,
+    build_saramin_search_url_with_base, build_saramin_search_url_with_filters,
+    build_saramin_search_url_with_locations,
 };
 use crate::helpers::text_cleaner_helper::clean_text;
+use crate::models::CareerFilter;
 use crate::utils::error_util::AppError;
 use crate::utils::trace_util;
 
@@ -106,6 +108,36 @@ impl SaraminCrawler {
         } else {
             build_saramin_search_url_with_locations(&search_base, keyword, locations)?
         };
+
+        let html = execute_text_request(
+            self.client.get(&url),
+            &self.semaphore,
+            "사람인",
+            &resolved_trace_id,
+        )
+        .await?;
+
+        let spawn_trace_id = resolved_trace_id.clone();
+        tokio::task::spawn_blocking(move || parse_saramin_html(&html, &spawn_trace_id))
+            .await
+            .map_err(|err| map_join_error(err, "사람인", &resolved_trace_id))?
+    }
+
+    /// 키워드, 동적 지역 코드(`PlatformLocationCodes`), 통합 경력 조건(`CareerFilter`)을 사용해 사람인 검색 목록을 수집합니다.
+    #[tracing::instrument(skip(self), ret, err)]
+    #[allow(clippy::result_large_err)]
+    pub async fn fetch_list_with_filters(
+        &self,
+        keyword: &str,
+        locations: &PlatformLocationCodes,
+        career: &CareerFilter,
+        trace_id: &str,
+    ) -> Result<Vec<RawJobItem>, AppError> {
+        let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
+        tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+        let search_base = format!("{}/zf_user/search", self.base_url.trim_end_matches('/'));
+        let url = build_saramin_search_url_with_filters(&search_base, keyword, locations, career)?;
 
         let html = execute_text_request(
             self.client.get(&url),

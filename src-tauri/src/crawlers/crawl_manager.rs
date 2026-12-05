@@ -127,6 +127,32 @@ impl CrawlManager {
         locations: &PlatformLocationCodes,
         trace_id: &str,
     ) -> Result<Vec<RawJobItem>, AppError> {
+        self.crawl_all_platforms_with_filters_impl(keywords, locations, None, trace_id)
+            .await
+    }
+
+    /// 키워드 목록, 동적 지역 코드(`PlatformLocationCodes`), 통합 경력 조건(`CareerFilter`)에 대해 목록 크롤링을 병렬 실행합니다.
+    #[tracing::instrument(skip(self), ret, err)]
+    #[allow(clippy::result_large_err)]
+    pub async fn crawl_all_platforms_with_filters(
+        &self,
+        keywords: &[String],
+        locations: &PlatformLocationCodes,
+        career: &crate::models::CareerFilter,
+        trace_id: &str,
+    ) -> Result<Vec<RawJobItem>, AppError> {
+        self.crawl_all_platforms_with_filters_impl(keywords, locations, Some(career), trace_id)
+            .await
+    }
+
+    #[allow(clippy::result_large_err)]
+    async fn crawl_all_platforms_with_filters_impl(
+        &self,
+        keywords: &[String],
+        locations: &PlatformLocationCodes,
+        career: Option<&crate::models::CareerFilter>,
+        trace_id: &str,
+    ) -> Result<Vec<RawJobItem>, AppError> {
         let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
         tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
 
@@ -160,16 +186,40 @@ impl CrawlManager {
                 let task_trace_id = resolved_trace_id.clone();
                 tasks.push(async move {
                     let result = match target {
-                        PlatformTarget::Saramin(crawler) => {
-                            crawler
-                                .fetch_list_with_locations(&keyword, locations, &task_trace_id)
-                                .await
-                        }
-                        PlatformTarget::JobKorea(crawler) => {
-                            crawler
-                                .fetch_list_with_locations(&keyword, locations, &task_trace_id)
-                                .await
-                        }
+                        PlatformTarget::Saramin(crawler) => match career {
+                            Some(career_filter) => {
+                                crawler
+                                    .fetch_list_with_filters(
+                                        &keyword,
+                                        locations,
+                                        career_filter,
+                                        &task_trace_id,
+                                    )
+                                    .await
+                            }
+                            None => {
+                                crawler
+                                    .fetch_list_with_locations(&keyword, locations, &task_trace_id)
+                                    .await
+                            }
+                        },
+                        PlatformTarget::JobKorea(crawler) => match career {
+                            Some(career_filter) => {
+                                crawler
+                                    .fetch_list_with_filters(
+                                        &keyword,
+                                        locations,
+                                        career_filter,
+                                        &task_trace_id,
+                                    )
+                                    .await
+                            }
+                            None => {
+                                crawler
+                                    .fetch_list_with_locations(&keyword, locations, &task_trace_id)
+                                    .await
+                            }
+                        },
                         PlatformTarget::Incruit(crawler) => {
                             crawler
                                 .fetch_list_with_locations(&keyword, locations, &task_trace_id)
