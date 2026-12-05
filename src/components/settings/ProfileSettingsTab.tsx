@@ -775,28 +775,6 @@ export function ProfileSettingsTab({
               className="flex-1 bg-[#060B14] border border-[#1B2E4C] rounded-lg px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-[#00D2FF]"
             />
           </div>
-
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="jp-resume-incruit"
-              className="w-16 text-[11px] font-medium text-[#7D97BA] shrink-0"
-            >
-              인크루트
-            </label>
-            <input
-              id="jp-resume-incruit"
-              type="text"
-              value={draft.incruit_resume_title ?? ""}
-              onChange={(e) =>
-                setDraft((prev) => ({
-                  ...prev,
-                  incruit_resume_title: e.target.value,
-                }))
-              }
-              placeholder="인크루트 이력서 제목 (선택)"
-              className="flex-1 bg-[#060B14] border border-[#1B2E4C] rounded-lg px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-[#00D2FF]"
-            />
-          </div>
         </div>
 
         {/* 저장/오류 피드백 배너 */}

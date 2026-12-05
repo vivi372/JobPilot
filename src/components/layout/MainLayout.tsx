@@ -41,6 +41,8 @@ export interface MainLayoutProps {
   socialAuthModal?: ReactNode;
   /** 좌우 분할 스플릿 뷰어 활성 시 전체 너비 사용 여부 */
   fullBleed?: boolean;
+  /** 설정 드로어·모달·스플릿 활성 시 외부 메인 화면 스크롤 잠금 여부 */
+  lockScroll?: boolean;
   /** 하단 패스 되돌리기 토스트 데이터 */
   undoToast?: UndoToastData | null;
   /** 오류 알림 토스트 데이터 */
@@ -59,13 +61,14 @@ export function MainLayout({
   drawer,
   socialAuthModal,
   fullBleed = false,
+  lockScroll = false,
   undoToast = null,
   errorToast = null,
 }: MainLayoutProps) {
   return (
     <div
       className={`jp-root bg-[#060B14] text-slate-200 flex flex-col selection:bg-[#00D2FF]/25 selection:text-[#7CEBFF] ${
-        fullBleed ? "h-screen overflow-hidden" : "min-h-screen"
+        fullBleed || lockScroll ? "h-screen overflow-hidden" : "min-h-screen"
       }`}
     >
       {/* Tauri 데스크톱 앱 상단 상태 스트립 */}

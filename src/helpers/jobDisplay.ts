@@ -20,7 +20,6 @@ export const PLATFORM_FILTER_OPTIONS: readonly {
   { value: "ALL", label: "전체" },
   { value: "SARAMIN", label: "사람인" },
   { value: "JOBKOREA", label: "잡코리아" },
-  { value: "INCRUIT", label: "인크루트" },
 ];
 
 /**

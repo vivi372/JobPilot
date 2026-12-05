@@ -106,11 +106,16 @@ pub fn update_child_webview_bounds(
     Ok(())
 }
 
-/// 메인 창(`main`)에 임베디드된 자식 웹뷰(접두사 일치 포함)를 모두 닫습니다.
+/// 메인 창(`main`)에 임베디드된 자식 웹뷰를 숨기거나 닫습니다.
+/// - `job-webview`는 세션·쿠키 유지를 위해 파괴(`close`)하지 않고 `hide()`로 숨겨 재사용합니다.
 pub fn close_child_webview(app_handle: &tauri::AppHandle, label_prefix: &str) {
     for (label, webview) in app_handle.webviews() {
         if label == label_prefix || label.starts_with(&format!("{label_prefix}-")) {
-            let _ = webview.close();
+            if label_prefix == "job-webview" {
+                let _ = webview.hide();
+            } else {
+                let _ = webview.close();
+            }
         }
     }
 }

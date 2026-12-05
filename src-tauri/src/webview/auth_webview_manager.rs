@@ -63,10 +63,6 @@ pub fn is_social_auth_success_url(provider: &str, url: &str) -> bool {
             }
             lower.starts_with("https://www.naver.com")
                 || lower.starts_with("https://m.naver.com")
-                || (lower.starts_with("https://nid.naver.com/")
-                    && !lower.contains("nidlogin")
-                    && !lower.contains("/login")
-                    && !lower.contains("/oauth"))
         }
         _ => false,
     }
@@ -119,6 +115,26 @@ pub fn open_social_auth_webview_embedded(
         tauri::WebviewUrl::External(parsed_url),
     )
     .data_directory(profile_dir)
+    .initialization_script(
+        r#"(function () {
+            function checkKeepLogin() {
+                var selectors = ['#loginStay', 'input[name="nvlong"]', 'input[name="stay_signed_in"]', '#staySignedIn'];
+                for (var i = 0; i < selectors.length; i++) {
+                    var el = document.querySelector(selectors[i]);
+                    if (!el) continue;
+                    if (!el.checked && el.getAttribute('aria-checked') !== 'true') {
+                        var label = el.id ? document.querySelector('label[for="' + el.id + '"]') : null;
+                        if (label) { label.click(); } else { el.click(); }
+                    }
+                }
+            }
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', function () { setTimeout(checkKeepLogin, 250); }, { once: true });
+            } else {
+                setTimeout(checkKeepLogin, 250);
+            }
+        })();"#,
+    )
     .on_page_load(move |webview, payload| {
         if payload.event() != PageLoadEvent::Finished {
             return;
@@ -157,7 +173,12 @@ pub fn open_social_auth_webview_embedded(
             }
         }
 
-        let _ = webview.close();
+        // WebView2가 HttpOnly 인증 쿠키(NID_AUT/NID_SES 등)를 webview_profile 디스크에
+        // 완전히 플러시할 수 있도록 1초 대기한 뒤 오버레이 웹뷰를 닫습니다.
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
+            let _ = webview.close();
+        });
     });
 
     main_window

@@ -25,12 +25,13 @@ const DEFAULT_USER_AGENT: &str =
 /// - 입력/인자: 각 변형은 해당 플랫폼 크롤러 참조를 보관합니다.
 /// - 반환값: 해당 없음(내부 디스패치 열거형)
 /// - 에러: 해당 없음
+#[allow(dead_code)]
 enum PlatformTarget<'a> {
     /// 사람인 크롤러 참조.
     Saramin(&'a SaraminCrawler),
     /// 잡코리아 크롤러 참조.
     JobKorea(&'a JobKoreaCrawler),
-    /// 인크루트 크롤러 참조.
+    /// 인크루트 크롤러 참조 (비활성화).
     Incruit(&'a IncruitCrawler),
 }
 
@@ -148,19 +149,12 @@ impl CrawlManager {
             Arc::clone(&self.semaphore),
             &self.config.jobkorea_base_url,
         );
-        let incruit = IncruitCrawler::with_base_urls(
-            self.client.clone(),
-            Arc::clone(&self.semaphore),
-            &self.config.incruit_search_base_url,
-            &self.config.incruit_job_base_url,
-        );
 
-        let mut tasks = Vec::with_capacity(filtered_keywords.len() * 3);
+        let mut tasks = Vec::with_capacity(filtered_keywords.len() * 2);
         for kw in &filtered_keywords {
             for (platform_name, target) in [
                 ("SARAMIN", PlatformTarget::Saramin(&saramin)),
                 ("JOBKOREA", PlatformTarget::JobKorea(&jobkorea)),
-                ("INCRUIT", PlatformTarget::Incruit(&incruit)),
             ] {
                 let keyword = kw.clone();
                 let task_trace_id = resolved_trace_id.clone();
@@ -535,7 +529,7 @@ mod tests {
             .expect("15개 병렬 요청은 정상 완료되어야 합니다");
 
         assert!(items.is_empty());
-        assert_eq!(state.total.load(Ordering::SeqCst), 15);
+        assert_eq!(state.total.load(Ordering::SeqCst), 10);
         assert_eq!(state.active.load(Ordering::SeqCst), 0);
 
         let peak = state.peak.load(Ordering::SeqCst);
@@ -604,7 +598,7 @@ mod tests {
                                 .get(trace_util::TRACE_ID_HEADER)
                                 .and_then(|v| v.to_str().ok())
                                 .map(str::to_string);
-                            AxumHtml(include_str!("../../../fixtures/jobkorea_sample.html"))
+                            (StatusCode::INTERNAL_SERVER_ERROR, "JobKorea 500")
                         }),
                     )
                     .route(
@@ -642,24 +636,20 @@ mod tests {
             .iter()
             .find(|item| item.platform == "SARAMIN")
             .expect("사람인 샘플 공고가 존재해야 합니다");
-        let sample_jobkorea = items
-            .iter()
-            .find(|item| item.platform == "JOBKOREA")
-            .expect("잡코리아 샘플 공고가 존재해야 합니다");
         println!(
             "SAMPLE_RAW_JOB_ITEMS_JSON={}",
-            serde_json::to_string_pretty(&vec![sample_saramin, sample_jobkorea])
+            serde_json::to_string_pretty(&vec![sample_saramin])
                 .expect("샘플 RawJobItem JSON 직렬화 실패")
         );
 
         assert!(items.iter().any(|item| item.platform == "SARAMIN"));
-        assert!(items.iter().any(|item| item.platform == "JOBKOREA"));
+        assert!(!items.iter().any(|item| item.platform == "JOBKOREA"));
         assert!(!items.iter().any(|item| item.platform == "INCRUIT"));
 
-        // 혼합 키워드 ["Rust", "  ", "Rust"] 정제/중복 제거로 각 플랫폼은 정확히 1회만 호출되어야 합니다.
+        // 혼합 키워드 ["Rust", "  ", "Rust"] 정제/중복 제거로 활성 플랫폼(사람인·잡코리아)은 정확히 1회만 호출되며, 인크루트는 제외됩니다.
         assert_eq!(state.saramin_hits.load(Ordering::SeqCst), 1);
         assert_eq!(state.jobkorea_hits.load(Ordering::SeqCst), 1);
-        assert_eq!(state.incruit_hits.load(Ordering::SeqCst), 1);
+        assert_eq!(state.incruit_hits.load(Ordering::SeqCst), 0);
 
         assert_eq!(
             state
@@ -672,14 +662,6 @@ mod tests {
         assert_eq!(
             state
                 .jobkorea_trace
-                .lock()
-                .expect("trace 잠금 실패")
-                .as_deref(),
-            Some("trace-fault-500")
-        );
-        assert_eq!(
-            state
-                .incruit_trace
                 .lock()
                 .expect("trace 잠금 실패")
                 .as_deref(),
@@ -740,7 +722,8 @@ mod tests {
                     .route(
                         "/Recruit/Home/_GI_List/",
                         post(|| async move {
-                            AxumHtml(include_str!("../../../fixtures/jobkorea_sample.html"))
+                            tokio::time::sleep(Duration::from_millis(400)).await;
+                            AxumHtml("<html><body>too late</body></html>")
                         }),
                     )
                     .route(
@@ -763,12 +746,12 @@ mod tests {
                     .crawl_all_platforms(&["Rust".to_string()], "trace-fault-timeout")
                     .await;
                 handle.abort();
-                res.expect("인크루트 타임아웃에도 사람인·잡코리아 결과는 반환되어야 합니다")
+                res.expect("잡코리아 타임아웃에도 사람인 결과는 반환되어야 합니다")
             })
         });
 
         assert!(items.iter().any(|item| item.platform == "SARAMIN"));
-        assert!(items.iter().any(|item| item.platform == "JOBKOREA"));
+        assert!(!items.iter().any(|item| item.platform == "JOBKOREA"));
         assert!(!items.iter().any(|item| item.platform == "INCRUIT"));
 
         let log_output = String::from_utf8(

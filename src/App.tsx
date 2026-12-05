@@ -555,10 +555,13 @@ export function App() {
     };
   }, [socialAuthProvider, showErrorToast]);
 
-  // 화면 표시용 공고 목록 필터링: `PASS` 필터 선택 시 외에는 PASS 공고 제외, `hideApplied` 활성 시 APPLIED 공고 제외
+  // 화면 표시용 공고 목록 필터링: 인크루트 제외, `PASS` 필터 선택 시 외에는 PASS 공고 제외, `hideApplied` 활성 시 APPLIED 공고 제외
   const visibleJobs = useMemo(
     () =>
       jobs.filter((job) => {
+        if (job.platform === "INCRUIT") {
+          return false;
+        }
         if (selectedStatus !== "PASS" && job.status === "PASS") {
           return false;
         }
@@ -573,12 +576,15 @@ export function App() {
   const hasGeminiKey = Boolean(settings?.gemini_api_key?.trim());
   const isSplitActive =
     splitWebviewJob !== null && !isSettingsOpen && socialAuthProvider === null;
+  const isScrollLocked =
+    isSplitActive || isSettingsOpen || socialAuthProvider !== null;
 
   return (
     <MainLayout
       hasGeminiKey={hasGeminiKey}
       activeJobId={activeJobId}
       fullBleed={isSplitActive}
+      lockScroll={isScrollLocked}
       header={
         <Header
           profiles={profiles}

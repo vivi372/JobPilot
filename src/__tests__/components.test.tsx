@@ -332,13 +332,14 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
       within(profileNav).getByRole("button", { name: /프론트엔드/ }),
     ).not.toBeNull();
 
-    // 3) 플랫폼 필터 칩(`전체`, `사람인`, `잡코리아`, `인크루트`) 렌더링 검증
+    // 3) 플랫폼 필터 칩(`전체`, `사람인`, `잡코리아`) 렌더링 검증 (인크루트 제외)
     const platformGroup = screen.getByRole("group", {
       name: "채용 플랫폼 필터",
     });
-    for (const label of ["전체", "사람인", "잡코리아", "인크루트"]) {
+    for (const label of ["전체", "사람인", "잡코리아"]) {
       expect(within(platformGroup).getByRole("button", { name: label })).not.toBeNull();
     }
+    expect(within(platformGroup).queryByRole("button", { name: "인크루트" })).toBeNull();
 
     // 4) 5종 정렬 커스텀 드롭다운 옵션 검증
     const sortButton = screen.getByLabelText("공고 정렬 기준");

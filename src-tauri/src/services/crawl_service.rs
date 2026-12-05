@@ -778,20 +778,20 @@ mod tests {
 
         server_handle.abort();
 
-        // 고유 키워드 2개에 대해서만 각 플랫폼 1회씩(총 2회) 호출되었는지 확인합니다.
+        // 고유 키워드 2개에 대해서만 활성 플랫폼(사람인·잡코리아) 각 2회 호출, 인크루트 0회 호출 확인
         assert_eq!(counters.saramin_list_hits.load(Ordering::SeqCst), 2);
         assert_eq!(counters.jobkorea_list_hits.load(Ordering::SeqCst), 2);
-        assert_eq!(counters.incruit_list_hits.load(Ordering::SeqCst), 2);
+        assert_eq!(counters.incruit_list_hits.load(Ordering::SeqCst), 0);
 
-        // 총 수집: "백엔드"(sr-drop, sr-1, sr-2, jk-drop, jk-1 = 5건) + "Rust"(sr-1, jk-1, inc-1 = 3건) = 8건
-        assert_eq!(summary.total_fetched, 8);
+        // 총 수집: "백엔드"(sr-drop, sr-1, sr-2, jk-drop, jk-1 = 5건) + "Rust"(sr-1, jk-1 = 2건) = 7건
+        assert_eq!(summary.total_fetched, 7);
         // 1차 필터 탈락: sr-drop(KDT), jk-drop(7년차 이상 팀장) = 2건
         assert_eq!(summary.filtered_count, 2);
-        // 중복 제거 후 유효 후보: sr-1, sr-2, jk-1, inc-1 = 4건
-        assert_eq!(summary.ranked_count, 4);
-        assert_eq!(summary.detail_scraped, 4);
-        assert_eq!(counters.detail_hits.load(Ordering::SeqCst), 4);
-        assert_eq!(summary.inserted_count, 4);
+        // 중복 제거 후 유효 후보: sr-1, sr-2, jk-1 = 3건
+        assert_eq!(summary.ranked_count, 3);
+        assert_eq!(summary.detail_scraped, 3);
+        assert_eq!(counters.detail_hits.load(Ordering::SeqCst), 3);
+        assert_eq!(summary.inserted_count, 3);
         assert_eq!(summary.updated_count, 0);
 
         let persisted = JobRepository::get_job_postings(
@@ -804,7 +804,7 @@ mod tests {
         )
         .expect("저장된 공고 조회 실패");
 
-        assert_eq!(persisted.len(), 4);
+        assert_eq!(persisted.len(), 3);
         // 2개 쿼리 모두 노출(RRF 최고) + 풀재택(+15) + 3개 스택 일치(+15) = 100점
         assert_eq!(persisted[0].external_id, "sr-1");
         assert_eq!(persisted[0].is_remote, 2);

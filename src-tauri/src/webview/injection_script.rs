@@ -51,7 +51,7 @@ pub fn build_injection_script(
     const SILENT_LOGIN_KEY = '__silent_login_tried__';
 
     /** 비로그인 공고 진입 시 로그인 화면 리다이렉트 1회 가드용 sessionStorage 키 */
-    const LOGIN_REDIRECT_KEY = '__jobpilot_login_redirected__';
+    const LOGIN_REDIRECT_KEY = '__jobpilot_login_redirected_' + CONFIG.jobId;
 
     /** 최종 지원 제출 버튼 판별용 공백 제거 한글 키워드 목록 */
     const SUBMIT_LABEL_PATTERNS = [
@@ -127,12 +127,23 @@ pub fn build_injection_script(
     }}
 
     /**
-     * 1차 방어: 현재 도메인에서 접근 가능한 세션 쿠키의 만료 기한을 +30일(Max-Age=2592000)로 연장합니다.
+     * 1차 방어: 로그인된 상태에서만 현재 도메인의 주요 세션 쿠키 만료 기한을 +30일(Max-Age=2592000)로 연장합니다.
+     * - 루트 도메인(Domain=.jobkorea.co.kr 등)을 명시해 호스트 전용 중복 쿠키 생성을 방지합니다.
      */
     function extendSessionCookies() {{
         try {{
+            if (isLoginPageUrl(window.location.href)) return;
             const rawCookie = document.cookie;
             if (!rawCookie) return;
+            const host = window.location.hostname.toLowerCase();
+            const rootDomain = host.endsWith('jobkorea.co.kr')
+                ? '.jobkorea.co.kr'
+                : host.endsWith('saramin.co.kr')
+                  ? '.saramin.co.kr'
+                  : host.endsWith('incruit.com')
+                    ? '.incruit.com'
+                    : '';
+            const domainAttr = rootDomain ? '; Domain=' + rootDomain : '';
             const pairs = rawCookie.split(';');
             for (const pair of pairs) {{
                 const eqIdx = pair.indexOf('=');
@@ -140,12 +151,23 @@ pub fn build_injection_script(
                 const name = pair.slice(0, eqIdx).trim();
                 const value = pair.slice(eqIdx + 1).trim();
                 if (!name || name.length > 128) continue;
+                const lowerName = name.toLowerCase();
+                if (
+                    lowerName.startsWith('_ga') ||
+                    lowerName.startsWith('_gid') ||
+                    lowerName.includes('csrf') ||
+                    lowerName.includes('token') ||
+                    lowerName.includes('state')
+                ) {{
+                    continue;
+                }}
                 document.cookie =
                     name +
                     '=' +
                     value +
                     '; Max-Age=' +
                     COOKIE_MAX_AGE_SECONDS +
+                    domainAttr +
                     '; Path=/; SameSite=Lax';
             }}
         }} catch (_err) {{
@@ -174,26 +196,29 @@ pub fn build_injection_script(
         const isKakao = provider === 'KAKAO';
         const prioritySelectors = isKakao
             ? [
+                  '#btnKaLogin',
+                  'a.sl_kakao[data-provider="kakao"]',
+                  '#kakao_signin_btn',
                   '#btnKkLogin',
                   '#btn_kakao_login',
+                  'section.login-social a.kakao',
                   'a[href*="kakao" i]',
                   'button[onclick*="kakao" i]',
                   'a[onclick*="kakao" i]',
+                  '[data-provider="kakao" i]',
                   '[data-sns*="kakao" i]',
-                  '[data-type="KK" i]',
-                  '.btn_kakao',
-                  '.sns_kakao',
               ]
             : [
                   '#btnNvLogin',
+                  'a.sl_naver[data-provider="naver"]',
+                  '#naver_signin_btn',
                   '#btn_naver_login',
+                  'section.login-social a.naver',
                   'a[href*="naver" i]',
                   'button[onclick*="naver" i]',
                   'a[onclick*="naver" i]',
+                  '[data-provider="naver" i]',
                   '[data-sns*="naver" i]',
-                  '[data-type="NV" i]',
-                  '.btn_naver',
-                  '.sns_naver',
               ];
 
         const excludedWords = ['회원가입', '가입', '안내', '찾기', '약관', '블로그', '카페'];
@@ -247,6 +272,33 @@ pub fn build_injection_script(
         return null;
     }}
 
+    /**
+     * 로그인 페이지에서 '로그인 상태 유지 / 로그인 유지' 체크박스가 미체크 상태면 자동으로 체크합니다.
+     * - 대상: 네이버(#loginStay), 사람인(#autologin), 인크루트(#keepLogIn)
+     */
+    function ensureKeepLoginChecked() {{
+        try {{
+            const selectors = ['#loginStay', '#autologin', '#keepLogIn'];
+            for (const selector of selectors) {{
+                const checkbox = document.querySelector(selector);
+                if (!checkbox || !(checkbox instanceof HTMLInputElement)) continue;
+                const isChecked =
+                    checkbox.checked ||
+                    checkbox.getAttribute('aria-checked') === 'true';
+                if (isChecked) continue;
+
+                const label = document.querySelector('label[for="' + checkbox.id + '"]');
+                if (label && isVisibleElement(label)) {{
+                    label.click();
+                }} else {{
+                    checkbox.click();
+                }}
+            }}
+        }} catch (_err) {{
+            // 체크박스 접근 예외는 무시합니다.
+        }}
+    }}
+
     function trySocialSilentRefresh(attempt = 0) {{
         try {{
             const currentUrl = window.location.href;
@@ -281,7 +333,7 @@ pub fn build_injection_script(
             );
             setTimeout(() => {{
                 btn.click();
-            }}, 200);
+            }}, 350);
         }} catch (_err) {{
             // sessionStorage 차단 환경에서는 수동 로그인을 허용합니다.
         }}
@@ -311,6 +363,26 @@ pub fn build_injection_script(
     /** 공고 상세 페이지에서 [입사지원]/[즉시지원]/[바로지원] 열기 버튼을 1회 클릭합니다. */
     function tryClickApplyOpener() {{
         if (applyOpenerClicked || isLoginPageUrl(window.location.href)) return;
+
+        // 잡코리아는 메인 JobInfo 카드 내부 ApplyButton만 대상으로 삼아 하단 추천 공고 오클릭을 방지합니다.
+        if (CONFIG.platform === 'JOBKOREA') {{
+            const mainApplyBtn = document.querySelector(
+                '[data-sentry-component="JobInfo"] [data-sentry-component="ApplyButton"]'
+            );
+            if (!mainApplyBtn || !isVisibleElement(mainApplyBtn)) return;
+            const text = normalizeText(mainApplyBtn.innerText || mainApplyBtn.textContent);
+            if (!text || text.includes('홈페이지')) {{
+                // 홈페이지 지원 공고는 자동 클릭하지 않고 사용자 확인에 맡깁니다.
+                applyOpenerClicked = true;
+                return;
+            }}
+            if (text.includes('즉시지원') || text.includes('입사지원') || text.includes('바로지원')) {{
+                applyOpenerClicked = true;
+                mainApplyBtn.click();
+            }}
+            return;
+        }}
+
         const openerTokens = ['입사지원', '즉시지원', '바로지원'];
         const buttons = document.querySelectorAll('a, button');
         for (const btn of buttons) {{
@@ -350,15 +422,64 @@ pub fn build_injection_script(
             }}
         }}
 
-        // 2) 잡코리아 [이력서 변경] 아코디언 열기
-        if (CONFIG.platform === 'JOBKOREA' && jobkoreaExpandAttempts < 5) {{
-            const btns = document.querySelectorAll('button, a');
-            for (const btn of btns) {{
-                const text = normalizeText(btn.innerText || btn.textContent);
-                if (text === '이력서변경' && isVisibleElement(btn)) {{
+        // 2) 잡코리아 전용: .dev-jobkorea-resume 섹션 확인 -> [변경] 클릭 -> 라디오 선택 -> [변경하기] 클릭
+        if (CONFIG.platform === 'JOBKOREA') {{
+            const resumeSection = document.querySelector('.dev-jobkorea-resume') || document;
+            const currentResumeEl = resumeSection.querySelector('.section-content .resume-name');
+            if (currentResumeEl) {{
+                const currentNorm = normalizeText(currentResumeEl.textContent);
+                if (currentNorm && currentNorm.includes(targetNorm)) {{
+                    resumeSelected = true;
+                    showToast('이력서 자동 선택 완료: ' + CONFIG.resumeTitle);
+                    return;
+                }}
+            }}
+
+            const optionWrapper = resumeSection.querySelector('.option-wrapper');
+            const isOptionOpen = optionWrapper ? isVisibleElement(optionWrapper) : false;
+
+            if (!isOptionOpen && jobkoreaExpandAttempts < 6) {{
+                const changeBtn = resumeSection.querySelector(
+                    'button.dev-jobkorea-resume-change, button.dev-btn-change'
+                );
+                if (changeBtn && isVisibleElement(changeBtn)) {{
                     jobkoreaExpandAttempts += 1;
-                    btn.click();
-                    break;
+                    changeBtn.click();
+                    setTimeout(trySelectMappedResume, 350);
+                    return;
+                }}
+            }}
+
+            if (isOptionOpen && optionWrapper) {{
+                const radios = optionWrapper.querySelectorAll(
+                    'input[name="R_No_radio"], input[type="radio"]'
+                );
+                for (const radio of radios) {{
+                    const dataTitle = normalizeText(radio.getAttribute('data-title') || '');
+                    const labelEl =
+                        radio.id && optionWrapper.querySelector('label[for="' + radio.id + '"]')
+                            ? optionWrapper.querySelector('label[for="' + radio.id + '"]')
+                            : radio.closest('label');
+                    const labelNorm = normalizeText(labelEl ? labelEl.textContent : '');
+                    const candidate = dataTitle || labelNorm;
+                    if (!candidate || !candidate.includes(targetNorm)) continue;
+
+                    if (!radio.checked) {{
+                        if (labelEl && isVisibleElement(labelEl)) {{
+                            labelEl.click();
+                        }} else {{
+                            radio.click();
+                        }}
+                    }}
+                    const applyChangeBtn = optionWrapper.querySelector(
+                        '.dev-btn-submit-change, .btn-submit-change'
+                    );
+                    if (applyChangeBtn && isVisibleElement(applyChangeBtn)) {{
+                        applyChangeBtn.click();
+                    }}
+                    resumeSelected = true;
+                    showToast('이력서 자동 선택 완료: ' + CONFIG.resumeTitle);
+                    return;
                 }}
             }}
         }}
@@ -449,53 +570,105 @@ pub fn build_injection_script(
     }}
 
     /**
-     * 비로그인 상태로 공고 상세 페이지에 진입한 경우 해당 채용 사이트 로그인 화면으로 이동합니다.
-     * - 무한 리다이렉트 방지를 위해 sessionStorage.__jobpilot_login_redirected__ 1회 가드를 사용합니다.
+     * 현재 페이지의 로그인/비로그인 상태를 정확히 판별합니다.
+     * - 반환값: 'LOGGED_IN' | 'LOGGED_OUT' | 'UNKNOWN'
      */
-    function tryRedirectToLoginIfLoggedOut() {{
+    function detectAuthState() {{
         try {{
             const currentUrl = window.location.href;
             if (isLoginPageUrl(currentUrl)) {{
-                return;
-            }}
-            if (sessionStorage.getItem(LOGIN_REDIRECT_KEY) === '1') {{
-                return;
+                console.log('[JobPilot][Auth] LOGIN_PAGE 감지:', currentUrl);
+                return 'LOGIN_PAGE';
             }}
 
-            const hasLogoutLink = Boolean(
-                document.querySelector('a[href*="logout" i], button[data-action*="logout" i]')
-            );
-            if (hasLogoutLink) {{
-                return;
+            const logoutEl = Array.from(
+                document.querySelectorAll(
+                    'a, button, [role="button"]'
+                )
+            ).find((el) => {{
+                if (!isVisibleElement(el)) return false;
+                const href = (el.getAttribute('href') || '').toLowerCase();
+                const onclick = (el.getAttribute('onclick') || '').toLowerCase();
+                const text = normalizeText(el.textContent);
+                return (
+                    href.includes('logout') ||
+                    onclick.includes('logout') ||
+                    text.includes('로그아웃')
+                );
+            }});
+
+            if (logoutEl) {{
+                sessionStorage.removeItem(LOGIN_REDIRECT_KEY);
+                console.log('[JobPilot][Auth] LOGGED_IN 감지 (로그아웃 요소):', {{
+                    tag: logoutEl.tagName,
+                    text: normalizeText(logoutEl.textContent),
+                    href: logoutEl.getAttribute('href'),
+                }});
+                return 'LOGGED_IN';
             }}
 
+            const loginSelector =
+                CONFIG.platform === 'SARAMIN'
+                    ? 'a[href*="/zf_user/auth" i], a[href*="/zf_user/login" i]'
+                    : CONFIG.platform === 'JOBKOREA'
+                      ? 'header[data-slot="gnb-header"] a[href*="/Login/" i], a[href*="/Login/Login_Tot.asp" i], a[href*="/Login/" i]'
+                      : 'a[href*="login.asp" i], a[href*="edit.incruit.com/login" i]';
+
+            const loginCandidates = Array.from(document.querySelectorAll(loginSelector));
+            const visibleLoginEl = loginCandidates.find((el) => {{
+                if (!isVisibleElement(el)) return false;
+                const text = normalizeText(el.textContent);
+                return text.includes('로그인');
+            }});
+
+            console.log('[JobPilot][Auth] 로그인 요소 탐색:', {{
+                platform: CONFIG.platform,
+                url: currentUrl,
+                candidateCount: loginCandidates.length,
+                matchedLogin: visibleLoginEl
+                    ? {{
+                          text: normalizeText(visibleLoginEl.textContent),
+                          href: visibleLoginEl.getAttribute('href'),
+                      }}
+                    : null,
+                loginRedirectFlag: sessionStorage.getItem(LOGIN_REDIRECT_KEY),
+            }});
+
+            if (visibleLoginEl) {{
+                return 'LOGGED_OUT';
+            }}
+
+            return 'UNKNOWN';
+        }} catch (err) {{
+            console.warn('[JobPilot][Auth] 상태 판별 오류:', err);
+            return 'UNKNOWN';
+        }}
+    }}
+
+    /**
+     * 비로그인 상태 감지 시 해당 채용 사이트 로그인 화면으로 이동합니다.
+     * - 무한 리다이렉트 방지를 위해 sessionStorage.__jobpilot_login_redirected__ 1회 가드를 사용합니다.
+     */
+    function redirectToPlatformLogin() {{
+        try {{
+            const currentUrl = window.location.href;
             const encodedReturn = encodeURIComponent(currentUrl);
             let loginTarget = '';
 
             if (CONFIG.platform === 'SARAMIN') {{
-                const loginEl = document.querySelector(
-                    'a[href*="/zf_user/auth"], a[href*="/zf_user/login"]'
-                );
-                if (loginEl) {{
-                    loginTarget = 'https://www.saramin.co.kr/zf_user/auth?url=' + encodedReturn;
-                }}
+                loginTarget = 'https://www.saramin.co.kr/zf_user/auth?url=' + encodedReturn;
             }} else if (CONFIG.platform === 'JOBKOREA') {{
-                const loginEl = document.querySelector(
-                    'a[href*="/Login/Login_Tot.asp"], a[href*="/Login/"]'
-                );
-                if (loginEl && normalizeText(loginEl.textContent).includes('로그인')) {{
-                    loginTarget = 'https://www.jobkorea.co.kr/Login/Login_Tot.asp?re_url=' + encodedReturn;
-                }}
+                loginTarget = 'https://www.jobkorea.co.kr/Login/Login_Tot.asp?re_url=' + encodedReturn;
             }} else if (CONFIG.platform === 'INCRUIT') {{
-                const loginEl = document.querySelector(
-                    'a[href*="login.asp" i], a[href*="edit.incruit.com/login" i]'
-                );
-                if (loginEl && normalizeText(loginEl.textContent).includes('로그인')) {{
-                    loginTarget = 'https://edit.incruit.com/login/login.asp?gotoURL=' + encodedReturn;
-                }}
+                loginTarget = 'https://edit.incruit.com/login/login.asp?gotoURL=' + encodedReturn;
             }}
 
-            if (loginTarget) {{
+            console.log('[JobPilot][Auth] 로그인 리다이렉트 시도:', {{
+                loginTarget,
+                alreadyRedirected: sessionStorage.getItem(LOGIN_REDIRECT_KEY),
+            }});
+
+            if (loginTarget && sessionStorage.getItem(LOGIN_REDIRECT_KEY) !== '1') {{
                 sessionStorage.setItem(LOGIN_REDIRECT_KEY, '1');
                 showToast('비로그인 상태가 감지되어 로그인 화면으로 이동합니다.');
                 window.location.href = loginTarget;
@@ -506,16 +679,52 @@ pub fn build_injection_script(
     }}
 
     function runLifecycleTick() {{
-        extendSessionCookies();
-        trySocialSilentRefresh();
+        // 로그인 확인 전에는 쿠키를 연장하지 않습니다(비로그인/리다이렉트 쿠키 연장 방지).
+    }}
+
+    function runPostAuthCheck(attempt = 0) {{
+        const state = detectAuthState();
+        console.log('[JobPilot][Auth] runPostAuthCheck:', {{ attempt, state }});
+        if (state === 'LOGIN_PAGE') {{
+            return;
+        }}
+        if (state === 'LOGGED_OUT') {{
+            redirectToPlatformLogin();
+            return;
+        }}
+        if (state === 'UNKNOWN' && attempt < 6) {{
+            // Next.js/SPA 헤더 하이드레이션 완료 전까지 지원 버튼 클릭을 보류하고 재확인합니다.
+            setTimeout(() => runPostAuthCheck(attempt + 1), 350);
+            return;
+        }}
+        if (state === 'LOGGED_IN') {{
+            extendSessionCookies();
+        }}
         tryClickApplyOpener();
         trySelectMappedResume();
     }}
 
+    function scheduleSocialRefreshAfterLoad() {{
+        if (document.readyState === 'complete') {{
+            setTimeout(() => trySocialSilentRefresh(0), 500);
+            setTimeout(() => runPostAuthCheck(0), 400);
+        }} else {{
+            window.addEventListener(
+                'load',
+                () => {{
+                    setTimeout(() => trySocialSilentRefresh(0), 500);
+                    setTimeout(() => runPostAuthCheck(0), 400);
+                }},
+                {{ once: true }}
+            );
+        }}
+    }}
+
     function bootstrap() {{
         bindSubmitDetection();
+        ensureKeepLoginChecked();
         runLifecycleTick();
-        setTimeout(tryRedirectToLoginIfLoggedOut, 450);
+        scheduleSocialRefreshAfterLoad();
 
         // 동적 모달/SPA 렌더링 감시용 MutationObserver 등록
         if (document.documentElement) {{
@@ -528,8 +737,12 @@ pub fn build_injection_script(
             }});
         }}
 
-        // 주기적으로 쿠키 만료 기한(+30일)을 연장합니다.
-        setInterval(extendSessionCookies, 30000);
+        // 주기적으로 로그인 상태인 경우에만 쿠키 만료 기한(+30일)을 연장합니다.
+        setInterval(() => {{
+            if (detectAuthState() === 'LOGGED_IN') {{
+                extendSessionCookies();
+            }}
+        }}, 30000);
     }}
 
     if (document.readyState === 'loading') {{
@@ -557,7 +770,7 @@ mod tests {
         assert!(script.contains("\"socialProvider\":\"KAKAO\""));
         assert!(script.contains("2592000"));
         assert!(script.contains("__silent_login_tried__"));
-        assert!(script.contains("__jobpilot_login_redirected__"));
+        assert!(script.contains("__jobpilot_login_redirected_"));
         assert!(script.contains("app://job-applied"));
         assert!(script.contains("event.isTrusted"));
     }
