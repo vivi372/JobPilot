@@ -24,6 +24,8 @@ export interface HeaderProps {
   selectedSort: JobSortOrder;
   /** 지원 완료(`APPLIED`) 공고 숨김 토글 상태 */
   hideApplied: boolean;
+  /** 지원 완료(`APPLIED`) 공고만 보기 토글 상태 */
+  onlyApplied?: boolean;
   /** 공고 수집/조회 진행 중 여부 */
   isCrawling?: boolean;
   /** 직무 프로필 탭 선택 핸들러 */
@@ -34,6 +36,8 @@ export interface HeaderProps {
   onChangeSort: (order: JobSortOrder) => void;
   /** 지원 완료 공고 숨김 토글 핸들러 */
   onToggleHideApplied: () => void;
+  /** 지원 완료 공고만 보기 토글 핸들러 */
+  onToggleOnlyApplied?: () => void;
   /** 다중 검색어 수집 및 RRF 랭킹 시작 핸들러 */
   onTriggerCrawl?: () => void;
   /** 우측 설정 드로어 열기 핸들러 */
@@ -51,10 +55,12 @@ export function Header({
   selectedPlatform,
   selectedSort,
   hideApplied,
+  onlyApplied = false,
   onSelectProfile,
   onSelectPlatform,
   onChangeSort,
   onToggleHideApplied,
+  onToggleOnlyApplied,
   onOpenSettings,
 }: HeaderProps) {
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
@@ -222,6 +228,22 @@ export function Header({
               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
               <span>지원완료 제외</span>
             </button>
+
+            {onToggleOnlyApplied && (
+              <button
+                type="button"
+                aria-pressed={onlyApplied}
+                onClick={onToggleOnlyApplied}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors flex items-center gap-1.5 ${
+                  onlyApplied
+                    ? "bg-[#00D2FF]/15 border-[#00D2FF]/45 text-[#5CE4FF]"
+                    : "bg-[#060B14] border-[#1A2D4A] text-[#7F98BA] hover:text-slate-200"
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>지원한 공고만</span>
+              </button>
+            )}
 
             {/* 5종 공고 정렬 기준 커스텀 다크 드롭다운 */}
             <div ref={sortDropdownRef} className="relative">

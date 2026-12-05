@@ -139,6 +139,13 @@ pub fn initialize_database(conn: &rusqlite::Connection, trace_id: &str) -> Resul
         );
     }
 
+    let today_ymd = chrono::Local::now().format("%Y-%m-%d").to_string();
+    crate::repositories::JobRepository::cleanup_expired_job_postings_conn(
+        conn,
+        &today_ymd,
+        &resolved_trace_id,
+    )?;
+
     tracing::info!(
         trace_id = %resolved_trace_id,
         "SQLite 데이터베이스 스키마 마이그레이션을 완료했습니다."

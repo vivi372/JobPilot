@@ -89,6 +89,7 @@ export function App() {
     openJobForApply,
     updateJobStatus,
     setPlatformFilter,
+    setStatusFilter,
     setSortOrder,
   } = useJobPostings();
 
@@ -377,6 +378,27 @@ export function App() {
   }, [activeProfileId, triggerCrawl, showErrorToast]);
 
   /**
+   * 피드 상단 `[미열람 비우고 새로 수집]` 클릭 시 활성 프로필의 `NEW` 공고만 비운 뒤 즉시 크롤링을 재실행한다.
+   */
+  const handleClearNewAndCrawl = useCallback(async () => {
+    if (activeProfileId === null) {
+      return;
+    }
+
+    try {
+      await loggedInvoke<number, { profile_id: number }>(
+        "clear_new_jobs_for_profile",
+        {
+          profile_id: activeProfileId,
+        },
+      );
+      await triggerCrawl();
+    } catch (err: unknown) {
+      showErrorToast(err);
+    }
+  }, [activeProfileId, triggerCrawl, showErrorToast]);
+
+  /**
    * 공고 카드의 `[패스]` 버튼 클릭 시 상태를 `PASS`로 전환하고, 성공한 경우에만 3.5초 Undo 토스트를 표시한다.
    * - `APPLIED` 상태는 `UpdatableJobStatus`로 Undo 복원이 불가하므로 처리를 건너뛴다.
    */
@@ -605,6 +627,9 @@ export function App() {
         if (job.platform === "INCRUIT") {
           return false;
         }
+        if (selectedStatus === "APPLIED" && job.status !== "APPLIED") {
+          return false;
+        }
         if (selectedStatus !== "PASS" && job.status === "PASS") {
           return false;
         }
@@ -636,11 +661,26 @@ export function App() {
           selectedPlatform={selectedPlatform}
           selectedSort={selectedSort}
           hideApplied={hideApplied}
+          onlyApplied={selectedStatus === "APPLIED"}
           isCrawling={isLoading}
           onSelectProfile={setActiveProfileId}
           onSelectPlatform={setPlatformFilter}
           onChangeSort={setSortOrder}
-          onToggleHideApplied={() => setHideApplied((prev) => !prev)}
+          onToggleHideApplied={() => {
+            const nextHide = !hideApplied;
+            setHideApplied(nextHide);
+            if (nextHide && selectedStatus === "APPLIED") {
+              setStatusFilter("ALL");
+            }
+          }}
+          onToggleOnlyApplied={() => {
+            if (selectedStatus === "APPLIED") {
+              setStatusFilter("ALL");
+            } else {
+              setHideApplied(false);
+              setStatusFilter("APPLIED");
+            }
+          }}
           onTriggerCrawl={() => {
             void handleTriggerCrawl();
           }}
@@ -731,6 +771,7 @@ export function App() {
               blacklistKeywords={settings?.blacklist_keywords ?? []}
               isLoading={isLoading}
               hasProfiles={profiles.length > 0}
+              onlyApplied={selectedStatus === "APPLIED"}
               onPassJob={(job) => {
                 void handlePassJob(job);
               }}
@@ -741,6 +782,10 @@ export function App() {
               onTriggerCrawl={() => {
                 void handleTriggerCrawl();
               }}
+              onClearNewAndTriggerCrawl={() => {
+                void handleClearNewAndCrawl();
+              }}
+              onShowAllJobs={() => setStatusFilter("ALL")}
             />
           </div>
 
@@ -775,6 +820,7 @@ export function App() {
           blacklistKeywords={settings?.blacklist_keywords ?? []}
           isLoading={isLoading}
           hasProfiles={profiles.length > 0}
+          onlyApplied={selectedStatus === "APPLIED"}
           onPassJob={(job) => {
             void handlePassJob(job);
           }}
@@ -785,6 +831,10 @@ export function App() {
           onTriggerCrawl={() => {
             void handleTriggerCrawl();
           }}
+          onClearNewAndTriggerCrawl={() => {
+            void handleClearNewAndCrawl();
+          }}
+          onShowAllJobs={() => setStatusFilter("ALL")}
         />
       )}
     </MainLayout>

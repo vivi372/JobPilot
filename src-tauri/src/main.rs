@@ -171,6 +171,7 @@ fn main() {
             controllers::settings_controller::unlink_social_session,
             controllers::job_controller::get_job_postings,
             controllers::job_controller::get_profile_job_counts,
+            controllers::job_controller::clear_new_jobs_for_profile,
             controllers::job_controller::crawl_jobs,
             controllers::job_controller::open_job_for_apply,
             controllers::job_controller::open_job_webview,

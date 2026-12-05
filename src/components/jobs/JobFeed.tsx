@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, RotateCcw } from "lucide-react";
 import type { JobPostingCard, JobProfile } from "../../types";
 import { EmptyState } from "../common/EmptyState";
 import { JobCard } from "./JobCard";
@@ -22,6 +22,8 @@ export interface JobFeedProps {
   isLoading: boolean;
   /** 직무 프로필이 1개 이상 등록되어 있는지 여부 */
   hasProfiles: boolean;
+  /** 지원한 공고만 보기 필터 활성화 여부 */
+  onlyApplied?: boolean;
   /** [패스] 버튼 클릭 시 호출되는 콜백 */
   onPassJob: (job: JobPostingCard) => void;
   /** [공고 열기 & 지원] 버튼 클릭 시 호출되는 콜백 */
@@ -30,6 +32,10 @@ export interface JobFeedProps {
   onOpenSettings: () => void;
   /** 빈 상태에서 공고 수집 시작을 요청하는 콜백 */
   onTriggerCrawl: () => void;
+  /** 미지원(NEW, VIEWED) 공고를 비우고 새로 수집을 요청하는 콜백 */
+  onClearNewAndTriggerCrawl?: () => void;
+  /** 지원한 공고만 보기 해제 후 전체 공고 보기로 복귀하는 콜백 */
+  onShowAllJobs?: () => void;
 }
 
 /**
@@ -45,10 +51,13 @@ export function JobFeed({
   blacklistKeywords,
   isLoading,
   hasProfiles,
+  onlyApplied = false,
   onPassJob,
   onOpenForApply,
   onOpenSettings,
   onTriggerCrawl,
+  onClearNewAndTriggerCrawl,
+  onShowAllJobs,
 }: JobFeedProps) {
   const [expandedJobId, setExpandedJobId] = useState<number | null>(null);
 
@@ -102,8 +111,10 @@ export function JobFeed({
     return (
       <EmptyState
         hasProfile={hasProfiles}
+        onlyApplied={onlyApplied}
         onOpenSettings={onOpenSettings}
         onTriggerCrawl={onTriggerCrawl}
+        onShowAllJobs={onShowAllJobs}
         isLoading={isLoading}
       />
     );
@@ -135,6 +146,18 @@ export function JobFeed({
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
             <span>지원 완료</span>
           </span>
+          {onClearNewAndTriggerCrawl && (
+            <button
+              type="button"
+              onClick={onClearNewAndTriggerCrawl}
+              disabled={isLoading || activeProfile === null}
+              title="현재 직무의 미지원(미열람·열람) 공고를 비우고 최신 공고로 다시 수집합니다 (지원한 공고·패스는 유지)"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0A1324] hover:bg-[#13223B] border border-[#1E3356] hover:border-[#FF9119]/45 disabled:opacity-60 disabled:cursor-not-allowed text-[#C5D5EC] hover:text-[#FFB85C] text-xs font-semibold transition-all whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>초기화 후 새로고침</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onTriggerCrawl}

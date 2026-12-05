@@ -73,6 +73,31 @@ pub fn get_profile_job_counts(
         .map_err(AppErrorResponse::from)
 }
 
+/// 지정한 직무 프로필의 미열람(`NEW`) 공고만 일괄 삭제하는 Tauri IPC 커맨드입니다.
+#[tauri::command(rename_all = "snake_case")]
+#[tracing::instrument(skip(db_pool, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+pub fn clear_new_jobs_for_profile(
+    db_pool: tauri::State<'_, DbPool>,
+    profile_id: i64,
+    trace_id: Option<String>,
+) -> Result<usize, AppErrorResponse> {
+    let resolved_trace_id = trace_util::resolve_trace_id(trace_id.as_deref());
+    tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+    if profile_id <= 0 {
+        return Err(AppErrorResponse::new(
+            AppDomain::Job,
+            UxTag::Field,
+            "INVALID_PROFILE_ID",
+            "유효하지 않은 직무 프로필 ID입니다.",
+            &resolved_trace_id,
+        ));
+    }
+
+    JobRepository::clear_new_jobs_for_profile(&db_pool, profile_id, &resolved_trace_id)
+        .map_err(AppErrorResponse::from)
+}
+
 /// 지정된 직무 프로필 기준으로 3사 채용 공고 수집·필터·RRF 랭킹 파이프라인을 실행하는 Tauri IPC 커맨드입니다.
 #[tauri::command(rename_all = "snake_case")]
 #[tracing::instrument(skip(crawl_service, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]

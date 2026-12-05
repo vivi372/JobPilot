@@ -587,6 +587,90 @@ impl JobRepository {
         Ok(counts)
     }
 
+    /// 마감일 경과(`deadline < today`) 및 14일 TTL 만료(`deadline IS NULL`) 미지원 공고를 정리합니다. (`APPLIED` 영구 보존)
+    #[allow(clippy::result_large_err)]
+    pub fn cleanup_expired_job_postings_conn(
+        conn: &rusqlite::Connection,
+        today_ymd: &str,
+        trace_id: &str,
+    ) -> Result<usize, AppError> {
+        let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
+
+        let expired_deadline_sql = "DELETE FROM job_postings WHERE status != 'APPLIED' AND deadline IS NOT NULL AND length(deadline) = 10 AND deadline LIKE '____-__-__' AND deadline < ?1";
+        let deleted_expired = conn
+            .execute(expired_deadline_sql, rusqlite::params![today_ymd])
+            .map_err(|err| {
+                db_query_error(
+                    format!("마감일 경과 공고 정리에 실패했습니다: {err}"),
+                    &resolved_trace_id,
+                    err,
+                )
+            })?;
+
+        let stale_open_sql = "DELETE FROM job_postings WHERE status != 'APPLIED' AND deadline IS NULL AND datetime(created_at) < datetime('now', '-14 days')";
+        let deleted_stale = conn.execute(stale_open_sql, []).map_err(|err| {
+            db_query_error(
+                format!("만료된 상시 공고(TTL 14일) 정리에 실패했습니다: {err}"),
+                &resolved_trace_id,
+                err,
+            )
+        })?;
+
+        let total_deleted = deleted_expired + deleted_stale;
+        if total_deleted > 0 {
+            tracing::info!(
+                trace_id = %resolved_trace_id,
+                deleted_expired,
+                deleted_stale,
+                "만료 공고 자동 정리를 완료했습니다."
+            );
+        }
+
+        Ok(total_deleted)
+    }
+
+    /// 연결 풀을 사용해 마감일 경과 및 14일 TTL 만료 미지원 공고를 정리합니다.
+    #[allow(clippy::result_large_err)]
+    #[tracing::instrument(skip(conn, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+    pub fn cleanup_expired_job_postings(
+        conn: &DbPool,
+        trace_id: &str,
+    ) -> Result<usize, AppError> {
+        let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
+        tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+        let today_ymd = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let guard = lock_conn(conn, &resolved_trace_id)?;
+        Self::cleanup_expired_job_postings_conn(&guard, &today_ymd, &resolved_trace_id)
+    }
+
+    /// 지정한 직무 프로필(`profile_id`)에서 미지원(`NEW`, `VIEWED`) 상태 공고만 일괄 삭제합니다. (`APPLIED`, `PASS` 보존)
+    #[allow(clippy::result_large_err)]
+    #[tracing::instrument(skip(conn, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+    pub fn clear_new_jobs_for_profile(
+        conn: &DbPool,
+        profile_id: i64,
+        trace_id: &str,
+    ) -> Result<usize, AppError> {
+        let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
+        tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+        let sql = "DELETE FROM job_postings WHERE profile_id = ?1 AND status IN ('NEW', 'VIEWED')";
+        log_sql(&resolved_trace_id, sql, &[&profile_id]);
+
+        let guard = lock_conn(conn, &resolved_trace_id)?;
+        let deleted = guard
+            .execute(sql, rusqlite::params![profile_id])
+            .map_err(|err| {
+                db_query_error(
+                    format!("프로필(id={profile_id}) 미열람 공고 정리에 실패했습니다: {err}"),
+                    &resolved_trace_id,
+                    err,
+                )
+            })?;
+
+        Ok(deleted)
+    }
+
     /// 공고 ID에 해당하는 레코드의 지원 상태(`status`), `applied_at`, `updated_at`을 갱신합니다.
     ///
     /// - 목적: 사용자의 공고 열람(`VIEWED`), 지원 완료(`APPLIED`), 제외(`PASS`) 및 상태 되돌리기 처리를 영속화합니다.
@@ -1511,5 +1595,79 @@ mod tests {
             !all_jobs.iter().any(|j| j.external_id == "rollback-1"),
             "트랜잭션 롤백으로 첫 번째 배치 아이템도 저장되지 않아야 합니다"
         );
+    }
+
+    #[test]
+    fn test_cleanup_expired_and_clear_new_jobs_preserves_applied() {
+        let pool = open_in_memory_pool("job-cleanup-init").expect("인메모리 풀 생성 실패");
+        let p1 = create_test_profile(&pool, "프로필1");
+        let p2 = create_test_profile(&pool, "프로필2");
+
+        let mut expired_new = sample_job("SARAMIN", "exp-1", Some(p1), "마감된 미지원", 0.5, 50);
+        expired_new.deadline = Some("2020-01-01".to_string());
+        let mut expired_applied = sample_job("SARAMIN", "exp-applied", Some(p1), "마감된 지원완료", 0.6, 60);
+        expired_applied.deadline = Some("2020-01-01".to_string());
+        expired_applied.status = JobStatus::APPLIED;
+
+        let mut stale_open = sample_job("JOBKOREA", "stale-1", Some(p1), "오래된 상시", 0.4, 40);
+        stale_open.deadline = None;
+
+        let mut active_new = sample_job("SARAMIN", "active-new", Some(p1), "진행중 NEW", 0.7, 70);
+        active_new.deadline = Some("2099-12-31".to_string());
+
+        let mut active_viewed = sample_job("SARAMIN", "active-viewed", Some(p1), "열람중", 0.8, 80);
+        active_viewed.deadline = Some("2099-12-31".to_string());
+        active_viewed.status = JobStatus::VIEWED;
+
+        let mut active_pass = sample_job("SARAMIN", "active-pass", Some(p1), "보류 PASS", 0.3, 30);
+        active_pass.deadline = Some("2099-12-31".to_string());
+        active_pass.status = JobStatus::PASS;
+
+        let other_profile_new = sample_job("JOBKOREA", "p2-new", Some(p2), "다른 프로필 NEW", 0.9, 90);
+
+        JobRepository::upsert_job_postings_batch(
+            &pool,
+            &[
+                expired_new,
+                expired_applied,
+                stale_open,
+                active_new,
+                active_viewed,
+                active_pass,
+                other_profile_new,
+            ],
+            "t-seed-cleanup",
+        )
+        .expect("시드 삽입 성공");
+
+        // stale-1의 created_at을 20일 전으로 강제 설정
+        {
+            let guard = lock_conn(&pool, "t-age").expect("락 획득");
+            guard
+                .execute(
+                    "UPDATE job_postings SET created_at = datetime('now', '-20 days') WHERE external_id = 'stale-1'",
+                    [],
+                )
+                .expect("created_at 갱신");
+            let deleted = JobRepository::cleanup_expired_job_postings_conn(&guard, "2026-12-06", "t-cleanup")
+                .expect("만료 정리 실행");
+            assert_eq!(deleted, 2, "마감 1건 + 14일 TTL 만료 1건만 삭제되어야 합니다");
+        }
+
+        // p1의 NEW/VIEWED 미지원 공고만 비우기
+        let cleared = JobRepository::clear_new_jobs_for_profile(&pool, p1, "t-clear-new")
+            .expect("미지원 일괄 삭제 성공");
+        assert_eq!(cleared, 2, "p1의 진행중 NEW + VIEWED 2건이 삭제되어야 합니다");
+
+        let remaining = JobRepository::get_job_postings(&pool, None, None, None, None, "t-remaining")
+            .expect("잔여 조회");
+        let remaining_ids: Vec<&str> = remaining.iter().map(|j| j.external_id.as_str()).collect();
+        assert!(remaining_ids.contains(&"exp-applied"), "APPLIED는 영구 보존되어야 합니다");
+        assert!(remaining_ids.contains(&"active-pass"), "PASS는 보존되어야 합니다");
+        assert!(remaining_ids.contains(&"p2-new"), "다른 프로필의 공고는 보존되어야 합니다");
+        assert!(!remaining_ids.contains(&"exp-1"));
+        assert!(!remaining_ids.contains(&"stale-1"));
+        assert!(!remaining_ids.contains(&"active-new"));
+        assert!(!remaining_ids.contains(&"active-viewed"), "VIEWED도 초기화 후 새로고침 대상이므로 삭제되어야 합니다");
     }
 }

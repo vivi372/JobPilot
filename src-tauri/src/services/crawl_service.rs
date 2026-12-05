@@ -377,7 +377,8 @@ impl CrawlService {
             &resolved_trace_id,
         )?;
 
-        // 6단계: JobRepository를 통해 단일 트랜잭션 일괄 Upsert (APPLIED 상태 및 applied_at 보존)
+        // 6단계: 만료 공고 자동 정리 후 JobRepository를 통해 단일 트랜잭션 일괄 Upsert (APPLIED 상태 및 applied_at 보존)
+        JobRepository::cleanup_expired_job_postings(&self.db_pool, &resolved_trace_id)?;
         let batch_outcome = JobRepository::upsert_job_postings_batch(
             &self.db_pool,
             &job_postings,
