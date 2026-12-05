@@ -535,6 +535,58 @@ impl JobRepository {
             .collect()
     }
 
+    /// 모든 직무 프로필별 유효 공고 수(`INCRUIT` 및 `PASS` 제외)를 집계해 반환합니다.
+    #[allow(clippy::result_large_err)]
+    #[tracing::instrument(skip(conn, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+    pub fn get_profile_job_counts(
+        conn: &DbPool,
+        trace_id: &str,
+    ) -> Result<std::collections::HashMap<i64, usize>, AppError> {
+        let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
+        tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+        let sql = "SELECT profile_id, COUNT(*) FROM job_postings WHERE profile_id IS NOT NULL AND platform != 'INCRUIT' AND status != 'PASS' GROUP BY profile_id";
+        let empty_params: [&dyn std::fmt::Debug; 0] = [];
+        log_sql(&resolved_trace_id, sql, &empty_params);
+
+        let guard = lock_conn(conn, &resolved_trace_id)?;
+        let mut stmt = guard.prepare(sql).map_err(|err| {
+            db_query_error(
+                format!("프로필별 공고 수 집계 SQL 준비에 실패했습니다: {err}"),
+                &resolved_trace_id,
+                err,
+            )
+        })?;
+
+        let rows = stmt
+            .query_map([], |row| {
+                let profile_id: i64 = row.get(0)?;
+                let count: i64 = row.get(1)?;
+                Ok((profile_id, usize::try_from(count.max(0)).unwrap_or(0)))
+            })
+            .map_err(|err| {
+                db_query_error(
+                    format!("프로필별 공고 수 집계 실행에 실패했습니다: {err}"),
+                    &resolved_trace_id,
+                    err,
+                )
+            })?;
+
+        let mut counts = std::collections::HashMap::new();
+        for row in rows {
+            let (profile_id, count) = row.map_err(|err| {
+                db_query_error(
+                    format!("프로필별 공고 수 집계 행 매핑에 실패했습니다: {err}"),
+                    &resolved_trace_id,
+                    err,
+                )
+            })?;
+            counts.insert(profile_id, count);
+        }
+
+        Ok(counts)
+    }
+
     /// 공고 ID에 해당하는 레코드의 지원 상태(`status`), `applied_at`, `updated_at`을 갱신합니다.
     ///
     /// - 목적: 사용자의 공고 열람(`VIEWED`), 지원 완료(`APPLIED`), 제외(`PASS`) 및 상태 되돌리기 처리를 영속화합니다.

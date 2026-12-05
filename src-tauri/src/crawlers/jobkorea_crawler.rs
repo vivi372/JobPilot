@@ -1,7 +1,9 @@
 //! 잡코리아(JobKorea) AJAX POST 목록 및 공고 상세 페이지를 수집하는 크롤러 모듈.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
+use scraper::{Html, Selector};
 use tokio::sync::Semaphore;
 
 use crate::crawlers::spike_detail_parser::{parse_jobkorea_detail_html, JobDetailParsed};
@@ -181,9 +183,122 @@ impl JobKoreaCrawler {
         )
         .await?;
 
-        tokio::task::spawn_blocking(move || parse_jobkorea_detail_html(&html))
+        let (first_parsed, iframe_src) = tokio::task::spawn_blocking(move || {
+            let parsed = parse_jobkorea_detail_html(&html);
+            let iframe_src = detect_jobkorea_detail_iframe(&html);
+            (parsed, iframe_src)
+        })
+        .await
+        .map_err(|err| map_join_error(err, "잡코리아", &resolved_trace_id))?;
+
+        if first_parsed.is_fallback || first_parsed.tech_tags.is_empty() {
+            let iframe_url = match iframe_src {
+                Some(src) => resolve_jobkorea_iframe_url(&self.base_url, &src),
+                None => format!(
+                    "{}/Recruit/GI_Read_Comt_Ifrm?Gno={trimmed_id}",
+                    self.base_url.trim_end_matches('/')
+                ),
+            };
+            tracing::debug!(
+                trace_id = %resolved_trace_id,
+                external_id = %trimmed_id,
+                iframe_url = %iframe_url,
+                "잡코리아 상세 본문 iframe(GI_Read_Comt_Ifrm) 2차 수집을 수행합니다."
+            );
+            if let Ok(iframe_html) = execute_text_request(
+                self.client.get(&iframe_url),
+                &self.semaphore,
+                "잡코리아",
+                &resolved_trace_id,
+            )
             .await
-            .map_err(|err| map_join_error(err, "잡코리아", &resolved_trace_id))
+            {
+                let second_parsed =
+                    tokio::task::spawn_blocking(move || parse_jobkorea_detail_html(&iframe_html))
+                        .await
+                        .map_err(|err| map_join_error(err, "잡코리아", &resolved_trace_id))?;
+                return Ok(merge_jobkorea_details(first_parsed, second_parsed));
+            }
+        }
+
+        Ok(first_parsed)
+    }
+}
+
+/// 잡코리아 상세 페이지 내 본문 iframe(`GI_Read_Comtn_View`, `#gib_frame` 등)의 `src`를 탐지합니다.
+fn detect_jobkorea_detail_iframe(html: &str) -> Option<String> {
+    let document = Html::parse_document(html);
+    let selector = Selector::parse("iframe[src]").ok()?;
+    for el in document.select(&selector) {
+        let src = el.value().attr("src")?.trim();
+        if src.is_empty() {
+            continue;
+        }
+        let lower = src.to_ascii_lowercase();
+        if lower.starts_with("about:") || lower.starts_with("javascript:") || lower.starts_with("data:") {
+            continue;
+        }
+        let id_attr = el.value().attr("id").unwrap_or("").to_ascii_lowercase();
+        if lower.contains("gi_read_comt")
+            || lower.contains("comt_ifrm")
+            || id_attr.contains("gib_frame")
+        {
+            return Some(src.to_string());
+        }
+    }
+    None
+}
+
+/// 잡코리아 본문 iframe `src`를 기준 호스트 URL과 결합해 절대 요청 URL로 변환합니다.
+fn resolve_jobkorea_iframe_url(base_url: &str, src: &str) -> String {
+    let trimmed_base = base_url.trim().trim_end_matches('/');
+    let trimmed_src = src.trim();
+    if trimmed_src.starts_with("http://") || trimmed_src.starts_with("https://") {
+        // 운영 호스트 URL이 목 서버 테스트에서도 동작하도록 경로+쿼리를 base_url에 재결합하지 않고 그대로 반환
+        return trimmed_src.to_string();
+    }
+    if trimmed_src.starts_with("//") {
+        return format!("https:{trimmed_src}");
+    }
+    if trimmed_src.starts_with('/') {
+        return format!("{trimmed_base}{trimmed_src}");
+    }
+    format!("{trimmed_base}/{trimmed_src}")
+}
+
+/// 잡코리아 1차 페이지와 2차 본문 iframe 파싱 결과를 병합합니다.
+fn merge_jobkorea_details(first: JobDetailParsed, second: JobDetailParsed) -> JobDetailParsed {
+    let mut seen_tags = HashSet::new();
+    let mut merged_tags = Vec::new();
+    for tag in first
+        .tech_tags
+        .into_iter()
+        .chain(second.tech_tags.iter().cloned())
+    {
+        if seen_tags.insert(tag.clone()) {
+            merged_tags.push(tag);
+        }
+    }
+
+    let is_remote = if second.is_remote != 0 {
+        second.is_remote
+    } else {
+        first.is_remote
+    };
+    let main_tasks = second.main_tasks.or(first.main_tasks);
+    let qualifications = second.qualifications.or(first.qualifications);
+    let preferred_skills = second.preferred_skills.or(first.preferred_skills);
+    let has_content = !second.is_fallback || !merged_tags.is_empty() || main_tasks.is_some();
+
+    JobDetailParsed {
+        is_remote,
+        tech_tags: merged_tags,
+        main_tasks,
+        qualifications,
+        preferred_skills,
+        is_external_apply: first.is_external_apply || second.is_external_apply,
+        is_fallback: first.is_fallback && second.is_fallback && !has_content,
+        applicants_count: first.applicants_count.or(second.applicants_count),
     }
 }
 
@@ -409,6 +524,60 @@ mod tests {
         .await
         .expect_err("지연 응답은 CRAWL_WARN_TIMEOUT을 반환해야 합니다");
         assert_eq!(timeout_err.to_response().code, "CRAWL_WARN_TIMEOUT");
+
+        handle.abort();
+    }
+
+    /// 잡코리아 상세 페이지에 `GI_Read_Comtn_View` iframe이 포함된 경우 2차 요청으로 기술 스택을 추출하는지 검증합니다.
+    #[tokio::test]
+    async fn test_jobkorea_fetch_detail_follows_comtn_view_iframe_fallback() {
+        let app = Router::new()
+            .route(
+                "/Recruit/GI_Read/55555",
+                get(|| async move {
+                    AxumHtml(
+                        r#"<html><body>
+                            <header data-slot="gnb-header"></header>
+                            <div id="details-section">
+                                <iframe id="gib_frame" src="/Recruit/GI_Read_Comtn_View?Gno=55555"></iframe>
+                            </div>
+                        </body></html>"#,
+                    )
+                }),
+            )
+            .route(
+                "/Recruit/GI_Read_Comtn_View",
+                get(|| async move {
+                    AxumHtml(
+                        r#"<html><body>
+                            <div class="detail_wrap">
+                                [담당업무]
+                                - TypeScript, React, Next.js 기반 웹 프론트엔드 개발 및 운영
+                                [우대사항]
+                                - TailwindCSS, GraphQL 경험자 우대
+                            </div>
+                        </body></html>"#,
+                    )
+                }),
+            );
+
+        let (base_url, handle) = spawn_mock_server(app).await;
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .expect("HTTP 클라이언트 생성 실패");
+        let crawler = JobKoreaCrawler::with_base_url(client, Arc::new(Semaphore::new(5)), &base_url);
+
+        let detail = crawler
+            .fetch_detail("55555", "trace-jk-iframe")
+            .await
+            .expect("잡코리아 iframe 2차 폴백 상세 조회 성공");
+
+        assert!(detail.tech_tags.contains(&"TypeScript".to_string()));
+        assert!(detail.tech_tags.contains(&"React".to_string()));
+        assert!(detail.tech_tags.contains(&"Next.js".to_string()));
+        assert!(!detail.is_fallback);
 
         handle.abort();
     }

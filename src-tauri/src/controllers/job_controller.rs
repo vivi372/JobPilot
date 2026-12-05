@@ -59,6 +59,20 @@ pub fn get_job_postings(
     .map_err(AppErrorResponse::from)
 }
 
+/// 모든 직무 프로필별 유효 공고 수(`INCRUIT` 및 `PASS` 제외)를 조회하는 Tauri IPC 커맨드입니다.
+#[tauri::command(rename_all = "snake_case")]
+#[tracing::instrument(skip(db_pool, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+pub fn get_profile_job_counts(
+    db_pool: tauri::State<'_, DbPool>,
+    trace_id: Option<String>,
+) -> Result<std::collections::HashMap<i64, usize>, AppErrorResponse> {
+    let resolved_trace_id = trace_util::resolve_trace_id(trace_id.as_deref());
+    tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+    JobRepository::get_profile_job_counts(&db_pool, &resolved_trace_id)
+        .map_err(AppErrorResponse::from)
+}
+
 /// 지정된 직무 프로필 기준으로 3사 채용 공고 수집·필터·RRF 랭킹 파이프라인을 실행하는 Tauri IPC 커맨드입니다.
 #[tauri::command(rename_all = "snake_case")]
 #[tracing::instrument(skip(crawl_service, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]

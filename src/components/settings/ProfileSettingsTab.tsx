@@ -415,6 +415,7 @@ export function ProfileSettingsTab({
       saramin_resume_title: draft.saramin_resume_title?.trim() || null,
       jobkorea_resume_title: draft.jobkorea_resume_title?.trim() || null,
       incruit_resume_title: draft.incruit_resume_title?.trim() || null,
+      career_filter: draft.career_filter ?? { ...DEFAULT_CAREER_FILTER },
       is_active: selectedProfile?.is_active ?? true,
     };
 

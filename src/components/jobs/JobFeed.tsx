@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RefreshCw } from "lucide-react";
 import type { JobPostingCard, JobProfile } from "../../types";
 import { EmptyState } from "../common/EmptyState";
 import { JobCard } from "./JobCard";
@@ -134,6 +135,23 @@ export function JobFeed({
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
             <span>지원 완료</span>
           </span>
+          <button
+            type="button"
+            onClick={onTriggerCrawl}
+            disabled={isLoading || activeProfile === null}
+            title={
+              activeProfile
+                ? `${activeProfile.profile_name} 공고 새로고침`
+                : "공고 새로고침"
+            }
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#0095D9] to-[#00B8F0] hover:from-[#00A6ED] hover:to-[#18CCFF] disabled:opacity-60 disabled:cursor-not-allowed text-[#04101E] text-xs font-bold shadow-md shadow-[#00B8F0]/20 transition-all whitespace-nowrap"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            <span>{isLoading ? "RRF 랭킹 중..." : "새로고침"}</span>
+          </button>
         </div>
       </div>
 

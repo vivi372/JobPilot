@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, CheckCircle2, ChevronDown, RefreshCw, Settings } from "lucide-react";
+import { Check, CheckCircle2, ChevronDown, Settings } from "lucide-react";
 import logoImg from "../../assets/logo.png";
 import {
   PLATFORM_FILTER_OPTIONS,
@@ -25,7 +25,7 @@ export interface HeaderProps {
   /** 지원 완료(`APPLIED`) 공고 숨김 토글 상태 */
   hideApplied: boolean;
   /** 공고 수집/조회 진행 중 여부 */
-  isCrawling: boolean;
+  isCrawling?: boolean;
   /** 직무 프로필 탭 선택 핸들러 */
   onSelectProfile: (profileId: number) => void;
   /** 채용 플랫폼 필터 선택 핸들러 */
@@ -35,7 +35,7 @@ export interface HeaderProps {
   /** 지원 완료 공고 숨김 토글 핸들러 */
   onToggleHideApplied: () => void;
   /** 다중 검색어 수집 및 RRF 랭킹 시작 핸들러 */
-  onTriggerCrawl: () => void;
+  onTriggerCrawl?: () => void;
   /** 우측 설정 드로어 열기 핸들러 */
   onOpenSettings: () => void;
 }
@@ -51,12 +51,10 @@ export function Header({
   selectedPlatform,
   selectedSort,
   hideApplied,
-  isCrawling,
   onSelectProfile,
   onSelectPlatform,
   onChangeSort,
   onToggleHideApplied,
-  onTriggerCrawl,
   onOpenSettings,
 }: HeaderProps) {
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
@@ -285,20 +283,6 @@ export function Header({
                 </ul>
               )}
             </div>
-
-            {/* 다중 검색어 기반 병렬 크롤링 및 RRF 수집 트리거 버튼 */}
-            <button
-              type="button"
-              onClick={onTriggerCrawl}
-              disabled={isCrawling || activeProfileId === null}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-[#0095D9] to-[#00B8F0] hover:from-[#00A6ED] hover:to-[#18CCFF] disabled:opacity-60 disabled:cursor-not-allowed text-[#04101E] text-xs font-bold shadow-md shadow-[#00B8F0]/20 transition-all whitespace-nowrap"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${isCrawling ? "animate-spin" : ""}`}
-                aria-hidden="true"
-              />
-              <span>{isCrawling ? "RRF 랭킹 중..." : "새로고침"}</span>
-            </button>
           </div>
         </div>
       </div>

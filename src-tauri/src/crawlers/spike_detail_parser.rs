@@ -233,15 +233,12 @@ pub fn parse_saramin_detail_html(html: &str) -> JobDetailParsed {
     }
 
     // 통이미지 전용 공고(본문/메타 텍스트 모두 빈약한 이미지 공고)에서는 오탐 방지를 위해 기술 스택을 비웁니다.
+    // 또한 하단 추천/연관 공고 키워드 혼입을 막기 위해 전체 raw HTML 스캔은 수행하지 않습니다.
     let meaningful_text_len = clean_text(&combined_text).chars().count();
     let tech_tags = if is_fallback && meaningful_text_len < 50 {
         Vec::new()
     } else {
-        let mut tags = extract_tech_tags(&combined_text);
-        if tags.is_empty() && html.contains("\"title_ner\"") {
-            tags = extract_tech_tags(html);
-        }
-        tags
+        extract_tech_tags(&combined_text)
     };
 
     let is_remote = detect_remote_type(&combined_text);
@@ -275,25 +272,51 @@ pub fn parse_jobkorea_detail_html(html: &str) -> JobDetailParsed {
     }
 
     let document = Html::parse_document(html);
-    let (body_text, body_img_count, found_container) = extract_body_from_selectors(
+    let (mut body_text, body_img_count, mut found_container) = extract_body_from_selectors(
         &document,
         &[
+            "div#detail-content",
+            "div.view-content-detail",
+            "article.view-content",
             "div.art-detail",
             "div#gi-view-desc",
+            "div.detail-content",
+            "div.view-content",
+            "div.detail_wrap",
+            "div.tplJob",
+            "div.secRead",
             "div.content",
             r#"div[data-jobview-section="recruitment_info"]"#,
             r#"div[data-jobview-section="qualification"]"#,
+            r#"div[data-jobview-section="skill"]"#,
+            r#"div[data-jobview-section="preferred"]"#,
+            r#"div[data-jobview-section="main_task"]"#,
         ],
     );
+
+    // GI_Read_Comtn_View 등 iframe 본문 전용 응답(상단 GNB/추천 공고 껍데기 없음)에서는 body 텍스트를 직접 추출합니다.
+    let is_shell_page = Selector::parse(r#"header[data-slot="gnb-header"], div#details-section"#)
+        .ok()
+        .is_some_and(|sel| document.select(&sel).next().is_some());
+    if !found_container && !is_shell_page {
+        let (fallback_body, _, body_found) = extract_body_from_selectors(&document, &["body"]);
+        if body_found && !clean_text(&fallback_body).is_empty() {
+            body_text = fallback_body;
+            found_container = true;
+        }
+    }
 
     let (ld_desc, ld_direct) = extract_job_posting_ld_json(&document);
     let meta_desc = extract_meta_description(&document);
 
-    // 모집요강 + 지원자격 섹션을 함께 결합해 요약 품질을 높입니다.
+    // 모집요강 + 지원자격 + 스킬/우대/주요업무 섹션을 함께 결합해 요약 및 기술스택 추출 품질을 높입니다.
     let mut section_text = String::new();
     for css in [
         r#"div[data-jobview-section="recruitment_info"]"#,
         r#"div[data-jobview-section="qualification"]"#,
+        r#"div[data-jobview-section="skill"]"#,
+        r#"div[data-jobview-section="preferred"]"#,
+        r#"div[data-jobview-section="main_task"]"#,
         r#"div[data-jobview-section="application_info"]"#,
     ] {
         if let Ok(sel) = Selector::parse(css) {
@@ -347,11 +370,31 @@ pub fn parse_jobkorea_detail_html(html: &str) -> JobDetailParsed {
     }
 
     let meaningful_len = clean_text(&combined_text).chars().count();
-    let tech_tags = if is_fallback && meaningful_len < 50 {
+    let mut tech_tags = if is_fallback && meaningful_len < 50 {
         Vec::new()
     } else {
         extract_tech_tags(&combined_text)
     };
+
+    // 잡코리아 전용 기술스택 목록(ul.view-content-detail-skill li)이 있으면 우선 반영합니다.
+    if let Ok(skill_sel) = Selector::parse("ul.view-content-detail-skill li") {
+        for el in document.select(&skill_sel) {
+            let raw_tag = clean_text(&el.text().collect::<String>());
+            if raw_tag.is_empty() {
+                continue;
+            }
+            let normalized = extract_tech_tags(&raw_tag);
+            if !normalized.is_empty() {
+                for tag in normalized {
+                    if !tech_tags.iter().any(|t| t.eq_ignore_ascii_case(&tag)) {
+                        tech_tags.push(tag);
+                    }
+                }
+            } else if !tech_tags.iter().any(|t| t.eq_ignore_ascii_case(&raw_tag)) {
+                tech_tags.push(raw_tag);
+            }
+        }
+    }
 
     let is_remote = detect_remote_type(&combined_text);
     let (mut main_tasks, mut qualifications, preferred_skills) =
@@ -436,11 +479,31 @@ pub fn parse_incruit_detail_html(html: &str) -> JobDetailParsed {
     }
 
     let meaningful_len = clean_text(&combined_text).chars().count();
-    let tech_tags = if is_fallback && meaningful_len < 50 {
+    let mut tech_tags = if is_fallback && meaningful_len < 50 {
         Vec::new()
     } else {
         extract_tech_tags(&combined_text)
     };
+
+    // 잡코리아 전용 기술스택 목록(ul.view-content-detail-skill li)이 있으면 우선 반영합니다.
+    if let Ok(skill_sel) = Selector::parse("ul.view-content-detail-skill li") {
+        for el in document.select(&skill_sel) {
+            let raw_tag = clean_text(&el.text().collect::<String>());
+            if raw_tag.is_empty() {
+                continue;
+            }
+            let normalized = extract_tech_tags(&raw_tag);
+            if !normalized.is_empty() {
+                for tag in normalized {
+                    if !tech_tags.iter().any(|t| t.eq_ignore_ascii_case(&tag)) {
+                        tech_tags.push(tag);
+                    }
+                }
+            } else if !tech_tags.iter().any(|t| t.eq_ignore_ascii_case(&raw_tag)) {
+                tech_tags.push(raw_tag);
+            }
+        }
+    }
 
     let is_remote = detect_remote_type(&combined_text);
     let (mut main_tasks, qualifications, preferred_skills) =
@@ -490,8 +553,8 @@ mod tests {
         let parsed = parse_saramin_detail_html(html);
 
         assert!(
-            !parsed.tech_tags.is_empty(),
-            "사람인 상세 페이지(또는 메타 키워드)에서 기술 스택이 1개 이상 검출되어야 합니다"
+            parsed.is_fallback && parsed.tech_tags.is_empty(),
+            "사람인 외곽 view 셸(view-detail 폴백 대상)에서는 하단 추천 공고(recruit_list) 태그가 혼입되지 않아야 합니다"
         );
         assert!(
             (0..=2).contains(&parsed.is_remote),
@@ -566,5 +629,70 @@ mod tests {
         assert_eq!(broken_parsed.is_remote, 0);
         assert!(broken_parsed.tech_tags.is_empty());
         assert_eq!(broken_parsed.main_tasks, None);
+    }
+
+    /// 사람인 외곽 페이지의 `"title_ner"` 및 하단 추천 공고 영역 기술스택이 본문 외 스캔으로 혼입되지 않는지 검증합니다.
+    #[test]
+    fn saramin_detail_ignores_recommended_jobs_outside_body_container() {
+        let html = r#"
+        <html><body>
+            <div class="user_content">프론트엔드 React TypeScript 서비스 개발자 모집 (상세 요강 본문 50자 이상 테스트)</div>
+            <div class="recommend_jobs">
+                <script>var data = {"title_ner": "Java Spring Kubernetes Kafka"};</script>
+                <p>추천 공고: Java, Spring, Kubernetes, Kafka 백엔드 개발자</p>
+            </div>
+        </body></html>
+        "#;
+
+        let parsed = parse_saramin_detail_html(html);
+        assert!(parsed.tech_tags.contains(&"React".to_string()));
+        assert!(parsed.tech_tags.contains(&"TypeScript".to_string()));
+        assert!(!parsed.tech_tags.contains(&"Java".to_string()));
+        assert!(!parsed.tech_tags.contains(&"Kubernetes".to_string()));
+    }
+
+    /// 잡코리아 실측 `#detail-content` + `article.view-content` + `ul.view-content-detail-skill` HTML 파싱을 검증합니다.
+    #[test]
+    fn jobkorea_detail_parses_detail_content_and_skill_list() {
+        let html = r#"
+        <div class="section-content w-full bg-white" data-sentry-component="HtmlAutoResizeWrapperWidget">
+            <div class="flex" id="details-section">
+                <table class="w-full"><tbody><tr><td class="detailTable">
+                    <div id="detail-content">
+                        <article class="view-content view-detail dev-wrap-detailContents">
+                            <div class="view-content-detail">
+                                <ul class="detail-section">
+                                    <li class="detail-article">
+                                        <h3 class="title">이런 분들을 찾고 있어요</h3>
+                                        <ul class="sentence">
+                                            <li>ㆍPython 및 PyTorch 기반 AI 모델에 대한 이해와 개발 경험</li>
+                                            <li>ㆍLinux 및 Docker 기반 AI 실행환경 구축 경험</li>
+                                        </ul>
+                                    </li>
+                                    <li class="detail-article">
+                                        <h3 class="title">이런 기술이 필요해요</h3>
+                                        <ul class="view-content-detail-skill">
+                                            <li>Docker</li>
+                                            <li>Python</li>
+                                            <li>Pytorch</li>
+                                            <li>Linux</li>
+                                            <li>Cloud</li>
+                                        </ul>
+                                    </li>
+                                </ul>
+                            </div>
+                        </article>
+                    </div>
+                </td></tr></tbody></table>
+            </div>
+        </div>
+        "#;
+
+        let parsed = parse_jobkorea_detail_html(html);
+        assert!(!parsed.is_fallback);
+        assert!(parsed.tech_tags.contains(&"Docker".to_string()));
+        assert!(parsed.tech_tags.contains(&"Python".to_string()));
+        assert!(parsed.tech_tags.contains(&"Linux".to_string()));
+        assert!(parsed.tech_tags.iter().any(|t| t.eq_ignore_ascii_case("PyTorch")));
     }
 }

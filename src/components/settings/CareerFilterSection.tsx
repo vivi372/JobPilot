@@ -1,4 +1,5 @@
-import { Briefcase } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Briefcase, Check, ChevronDown } from "lucide-react";
 import type { CareerFilter } from "../../types";
 
 /** 최소 경력 드롭다운 선택지 (0년=신입 ~ 10년, 15년, 20년) */
@@ -45,15 +46,43 @@ export interface CareerFilterSectionProps {
 }
 
 /**
- * 최소~최대 경력 드롭다운 및 [신입 포함] / [경력무관 포함] 체크박스를 제공하는 설정 섹션.
+ * 최소~최대 경력 커스텀 다크 드롭다운 및 [신입 포함] / [경력무관 포함] 체크박스를 제공하는 설정 섹션.
  */
 export function CareerFilterSection({
   value,
   onChange,
   disabled = false,
 }: CareerFilterSectionProps) {
-  const handleMinChange = (rawValue: string) => {
-    const nextMin = Number(rawValue);
+  const [openMenu, setOpenMenu] = useState<"min" | "max" | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!openMenu) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setOpenMenu(null);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpenMenu(null);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openMenu]);
+
+  const handleMinSelect = (nextMin: number) => {
     // 최대 연차가 최소 연차보다 작아지지 않도록 자동 보정
     const nextMax =
       value.career_max !== null && value.career_max < nextMin
@@ -65,65 +94,165 @@ export function CareerFilterSection({
       career_min: nextMin,
       career_max: nextMax,
     });
+    setOpenMenu(null);
   };
 
-  const handleMaxChange = (rawValue: string) => {
-    const nextMax = rawValue === "" ? null : Number(rawValue);
+  const handleMaxSelect = (nextMax: number | null) => {
+    if (nextMax !== null && nextMax < value.career_min) {
+      return;
+    }
     onChange({
       ...value,
       career_max: nextMax,
     });
+    setOpenMenu(null);
   };
 
+  const activeMinLabel =
+    MIN_CAREER_OPTIONS.find((opt) => opt.value === value.career_min)?.label ??
+    `${value.career_min}년`;
+  const activeMaxLabel =
+    MAX_CAREER_OPTIONS.find((opt) => opt.value === value.career_max)?.label ??
+    (value.career_max === null ? "제한 없음" : `${value.career_max}년`);
+
   return (
-    <div className="space-y-2.5 pt-2 border-t border-[#1A2D4B]">
+    <div ref={containerRef} className="space-y-2.5 pt-2 border-t border-[#1A2D4B]">
       <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#8EA7CA]">
         <Briefcase className="w-3.5 h-3.5 text-[#00D2FF]" aria-hidden="true" />
         <span>경력 조건 필터</span>
       </span>
 
       <div className="flex items-center gap-2">
-        <label htmlFor="jp-career-min" className="sr-only">
-          최소 경력
-        </label>
-        <select
-          id="jp-career-min"
-          aria-label="최소 경력"
-          disabled={disabled}
-          value={String(value.career_min)}
-          onChange={(e) => handleMinChange(e.target.value)}
-          className="flex-1 bg-[#060B14] border border-[#1B2E4C] rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-[#00D2FF] disabled:opacity-50"
-        >
-          {MIN_CAREER_OPTIONS.map((opt) => (
-            <option key={opt.value} value={String(opt.value)}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+        {/* 최소 경력 커스텀 다크 드롭다운 */}
+        <div className="relative flex-1">
+          <button
+            type="button"
+            aria-label="최소 경력"
+            aria-haspopup="listbox"
+            aria-expanded={openMenu === "min"}
+            disabled={disabled}
+            onClick={() =>
+              setOpenMenu((prev) => (prev === "min" ? null : "min"))
+            }
+            className={`w-full flex items-center justify-between gap-2 bg-[#060B14] border text-slate-200 text-xs font-medium rounded-lg pl-3 pr-2.5 py-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+              openMenu === "min"
+                ? "border-[#00D2FF] text-[#7CEBFF] shadow-[0_0_0_1px_rgba(0,210,255,0.25)]"
+                : "border-[#1B2E4C] hover:border-[#2A4570]"
+            }`}
+          >
+            <span className="truncate">{activeMinLabel}</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 text-[#7D97BA] shrink-0 transition-transform duration-150 ${
+                openMenu === "min" ? "rotate-180 text-[#4CE4FF]" : ""
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+
+          {openMenu === "min" && (
+            <ul
+              role="listbox"
+              aria-label="최소 경력 옵션 목록"
+              className="absolute left-0 right-0 mt-1.5 py-1 rounded-xl bg-[#0B1424] border border-[#1E3356] shadow-2xl shadow-black/80 z-50 backdrop-blur-md max-h-56 overflow-y-auto"
+            >
+              {MIN_CAREER_OPTIONS.map((opt) => {
+                const isSelected = opt.value === value.career_min;
+                return (
+                  <li
+                    key={opt.value}
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => handleMinSelect(opt.value)}
+                    className={`px-3 py-2 text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                      isSelected
+                        ? "bg-[#00D2FF]/12 text-[#5CE4FF] font-semibold"
+                        : "text-slate-300 hover:bg-[#13223B] hover:text-white"
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {isSelected && (
+                      <Check
+                        className="w-3.5 h-3.5 text-[#00D2FF] shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
 
         <span className="text-xs font-semibold text-[#7D97BA]">~</span>
 
-        <label htmlFor="jp-career-max" className="sr-only">
-          최대 경력
-        </label>
-        <select
-          id="jp-career-max"
-          aria-label="최대 경력"
-          disabled={disabled}
-          value={value.career_max === null ? "" : String(value.career_max)}
-          onChange={(e) => handleMaxChange(e.target.value)}
-          className="flex-1 bg-[#060B14] border border-[#1B2E4C] rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-[#00D2FF] disabled:opacity-50"
-        >
-          {MAX_CAREER_OPTIONS.map((opt) => (
-            <option
-              key={opt.value === null ? "unlimited" : opt.value}
-              value={opt.value === null ? "" : String(opt.value)}
-              disabled={opt.value !== null && opt.value < value.career_min}
+        {/* 최대 경력 커스텀 다크 드롭다운 */}
+        <div className="relative flex-1">
+          <button
+            type="button"
+            aria-label="최대 경력"
+            aria-haspopup="listbox"
+            aria-expanded={openMenu === "max"}
+            disabled={disabled}
+            onClick={() =>
+              setOpenMenu((prev) => (prev === "max" ? null : "max"))
+            }
+            className={`w-full flex items-center justify-between gap-2 bg-[#060B14] border text-slate-200 text-xs font-medium rounded-lg pl-3 pr-2.5 py-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+              openMenu === "max"
+                ? "border-[#00D2FF] text-[#7CEBFF] shadow-[0_0_0_1px_rgba(0,210,255,0.25)]"
+                : "border-[#1B2E4C] hover:border-[#2A4570]"
+            }`}
+          >
+            <span className="truncate">{activeMaxLabel}</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 text-[#7D97BA] shrink-0 transition-transform duration-150 ${
+                openMenu === "max" ? "rotate-180 text-[#4CE4FF]" : ""
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+
+          {openMenu === "max" && (
+            <ul
+              role="listbox"
+              aria-label="최대 경력 옵션 목록"
+              className="absolute left-0 right-0 mt-1.5 py-1 rounded-xl bg-[#0B1424] border border-[#1E3356] shadow-2xl shadow-black/80 z-50 backdrop-blur-md max-h-56 overflow-y-auto"
             >
-              {opt.label}
-            </option>
-          ))}
-        </select>
+              {MAX_CAREER_OPTIONS.map((opt) => {
+                const isSelected = opt.value === value.career_max;
+                const isOptionDisabled =
+                  opt.value !== null && opt.value < value.career_min;
+                return (
+                  <li
+                    key={opt.value === null ? "unlimited" : opt.value}
+                    role="option"
+                    aria-selected={isSelected}
+                    aria-disabled={isOptionDisabled}
+                    onClick={() => {
+                      if (!isOptionDisabled) {
+                        handleMaxSelect(opt.value);
+                      }
+                    }}
+                    className={`px-3 py-2 text-xs flex items-center justify-between gap-2 transition-colors ${
+                      isOptionDisabled
+                        ? "text-slate-500/50 cursor-not-allowed"
+                        : isSelected
+                          ? "bg-[#00D2FF]/12 text-[#5CE4FF] font-semibold cursor-pointer"
+                          : "text-slate-300 hover:bg-[#13223B] hover:text-white cursor-pointer"
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {isSelected && (
+                      <Check
+                        className="w-3.5 h-3.5 text-[#00D2FF] shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-4 pt-0.5">

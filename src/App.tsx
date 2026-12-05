@@ -219,6 +219,47 @@ export function App() {
     };
   }, [undoToast, clearUndoTimer]);
 
+  // 앱 초기 로드 및 프로필/공고 변경 시 아직 조회하지 않은 직무 탭에도 전체 유효 공고 수 배지를 즉시 채운다.
+  useEffect(() => {
+    if (profiles.length === 0) {
+      return;
+    }
+
+    let cancelled = false;
+    void loggedInvoke<Record<string, number>>("get_profile_job_counts")
+      .then((countsMap) => {
+        if (
+          cancelled ||
+          !countsMap ||
+          typeof countsMap !== "object" ||
+          Array.isArray(countsMap)
+        ) {
+          return;
+        }
+        setProfileCounts((prev) => {
+          const next = { ...prev };
+          let changed = false;
+          for (const profile of profiles) {
+            const rawCount = countsMap[String(profile.id)];
+            const resolvedCount =
+              typeof rawCount === "number" && Number.isFinite(rawCount)
+                ? rawCount
+                : 0;
+            if (next[profile.id] !== resolvedCount) {
+              next[profile.id] = resolvedCount;
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [profiles, jobs.length]);
+
   // 쿼리 전환 동기화가 완료되고 전체 플랫폼·전체 상태 조회가 정상 성공한 시점에만 현재 활성 프로필의 비-PASS 공고 수를 갱신한다.
   useEffect(() => {
     if (activeProfileId === null) {
