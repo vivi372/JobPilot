@@ -85,6 +85,7 @@ pub fn build_injection_script(
     let applyOpenerClicked = false;
     let saraminResumeTypeClicked = false;
     let jobkoreaExpandAttempts = 0;
+    let saraminChangeAttempts = 0;
     let incruitChangeAttempts = 0;
     let lastIncruitClickAt = 0;
 
@@ -93,34 +94,50 @@ pub fn build_injection_script(
         return String(value || '').replace(/\s+/g, '').toLowerCase();
     }}
 
-    /** 우측 상단에 비침투형 상태 토스트 알림을 표시합니다. */
-    function showToast(message) {{
+    /** 우측 상단에 상태별('working' | 'ready' | 'info') 토스트 알림을 표시합니다. */
+    function showToast(message, variant = 'info') {{
         try {{
             if (!document.body) return;
             const existing = document.getElementById('jobpilot-webview-toast');
             if (existing) existing.remove();
             const toast = document.createElement('div');
             toast.id = 'jobpilot-webview-toast';
-            toast.textContent = '[JobPilot] ' + message;
+
+            const isWorking = variant === 'working';
+            const isReady = variant === 'ready';
+            const prefix = isWorking ? '⏳ ' : isReady ? '✅ ' : '';
+            const borderColor = isWorking
+                ? 'rgba(251,191,36,0.65)'
+                : isReady
+                  ? 'rgba(52,211,153,0.7)'
+                  : 'rgba(56,189,248,0.45)';
+            const textColor = isWorking
+                ? '#fde68a'
+                : isReady
+                  ? '#a7f3d0'
+                  : '#e2e8f0';
+            const durationMs = isReady ? 6500 : isWorking ? 5000 : 3500;
+
+            toast.textContent = prefix + '[JobPilot] ' + message;
             toast.style.cssText = [
                 'position:fixed',
                 'top:16px',
                 'right:16px',
                 'z-index:2147483647',
-                'background:rgba(15,23,42,0.92)',
-                'color:#e2e8f0',
-                'border:1px solid rgba(56,189,248,0.45)',
+                'background:rgba(15,23,42,0.95)',
+                'color:' + textColor,
+                'border:1px solid ' + borderColor,
                 'border-radius:10px',
                 'padding:10px 14px',
                 'font-size:13px',
                 'font-weight:600',
-                'box-shadow:0 10px 25px rgba(0,0,0,0.35)',
+                'box-shadow:0 10px 25px rgba(0,0,0,0.45)',
                 'pointer-events:none',
             ].join(';');
             document.body.appendChild(toast);
             setTimeout(() => {{
                 if (toast.parentNode) toast.remove();
-            }}, 3500);
+            }}, durationMs);
         }} catch (_err) {{
             // 토스트 렌더링 실패는 본 흐름에 영향을 주지 않습니다.
         }}
@@ -329,7 +346,8 @@ pub fn build_injection_script(
             sessionStorage.setItem(SILENT_LOGIN_KEY, 'true');
             showToast(
                 (CONFIG.socialProvider === 'KAKAO' ? '카카오' : '네이버') +
-                    ' 계정으로 자동 재인증을 시도합니다.'
+                    ' 자동 재인증 중입니다. 잠시만 기다려 주세요...',
+                'working'
             );
             setTimeout(() => {{
                 btn.click();
@@ -341,8 +359,9 @@ pub fn build_injection_script(
 
     /** 요소가 화면에 실제로 보이는 상태인지 판별합니다. */
     function isVisibleElement(el) {{
-        if (!el || !(el instanceof Element)) return false;
-        const style = window.getComputedStyle(el);
+        if (!el || el.nodeType !== 1) return false;
+        const view = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+        const style = view.getComputedStyle(el);
         if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {{
             return false;
         }}
@@ -374,10 +393,18 @@ pub fn build_injection_script(
             if (!text || text.includes('홈페이지')) {{
                 // 홈페이지 지원 공고는 자동 클릭하지 않고 사용자 확인에 맡깁니다.
                 applyOpenerClicked = true;
+                showToast(
+                    '홈페이지 지원 공고입니다. 내용을 확인하고 직접 지원해 주세요.',
+                    'ready'
+                );
                 return;
             }}
             if (text.includes('즉시지원') || text.includes('입사지원') || text.includes('바로지원')) {{
                 applyOpenerClicked = true;
+                showToast(
+                    '지원 창을 열고 이력서를 선택하는 중입니다. 잠시만 기다려 주세요...',
+                    'working'
+                );
                 mainApplyBtn.click();
             }}
             return;
@@ -394,6 +421,10 @@ pub fn build_injection_script(
             if (btn.closest('.c-up-layer-in, .layer_apply, #applyLayer, .apply-modal')) continue;
             if (openerTokens.some((tok) => text.includes(tok))) {{
                 applyOpenerClicked = true;
+                showToast(
+                    '지원 창을 열고 이력서를 선택하는 중입니다. 잠시만 기다려 주세요...',
+                    'working'
+                );
                 btn.click();
                 return;
             }}
@@ -404,82 +435,246 @@ pub fn build_injection_script(
      * 매핑된 이력서 제목과 일치하는 라디오/라벨/항목을 찾아 자동 선택합니다.
      * - 주의: 최종 제출 버튼은 절대 클릭하지 않습니다.
      */
+    /** 동일 출처(Same-Origin) iframe 내부 문서까지 포함해 접근 가능한 모든 Document 목록을 반환합니다. */
+    function getSearchDocuments() {{
+        const docs = [document];
+        const iframes = document.querySelectorAll('iframe');
+        for (const frame of iframes) {{
+            try {{
+                const childDoc = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document);
+                if (childDoc && childDoc.documentElement && !docs.includes(childDoc)) {{
+                    docs.push(childDoc);
+                }}
+            }} catch (_err) {{
+                // 교차 출처(Cross-Origin) iframe(광고/구글 로그인 등)은 건너뜁니다.
+            }}
+        }}
+        return docs;
+    }}
+
+    /** 새로 발견된 동일 출처 iframe 문서에도 제출 감지 및 DOM 감시를 연결합니다. */
+    const observedDocs = new WeakSet();
+    const observedFrames = new WeakSet();
+    function ensureDocumentObservers(onMutation) {{
+        for (const doc of getSearchDocuments()) {{
+            const frames = doc.querySelectorAll('iframe');
+            for (const frame of frames) {{
+                if (observedFrames.has(frame)) continue;
+                observedFrames.add(frame);
+                frame.addEventListener('load', () => {{
+                    ensureDocumentObservers(onMutation);
+                    onMutation();
+                }});
+            }}
+            if (observedDocs.has(doc)) continue;
+            observedDocs.add(doc);
+            bindSubmitDetectionForDoc(doc);
+            if (doc.documentElement) {{
+                const obs = new MutationObserver(onMutation);
+                obs.observe(doc.documentElement, {{ childList: true, subtree: true }});
+            }}
+        }}
+    }}
+
     function trySelectMappedResume() {{
         if (resumeSelected || !CONFIG.resumeTitle) return;
         const targetNorm = normalizeText(CONFIG.resumeTitle);
         if (!targetNorm) return;
 
-        // 1) 사람인 지원 양식 선택 버튼([사람인 이력서로 지원]) 선행 클릭
-        if (CONFIG.platform === 'SARAMIN' && !saraminResumeTypeClicked) {{
-            const typeBtns = document.querySelectorAll('button, a');
-            for (const btn of typeBtns) {{
-                const text = normalizeText(btn.innerText || btn.textContent);
-                if (text.includes('사람인이력서로지원') && isVisibleElement(btn)) {{
-                    saraminResumeTypeClicked = true;
-                    btn.click();
-                    return;
+        const docs = getSearchDocuments();
+
+        // 1) 사람인 전용: .wrap_global_apply 내부 현재 이력서 확인 -> 불일치 시 [이력서 변경] 클릭 -> 목록에서 선택
+        if (CONFIG.platform === 'SARAMIN') {{
+            for (const doc of docs) {{
+                const applyRoot = doc.querySelector('.wrap_global_apply');
+                if (!applyRoot) continue;
+
+                // 1-a) [사람인 이력서로 지원] 양식 선택 화면인 경우 선행 클릭
+                if (!saraminResumeTypeClicked) {{
+                    const typeBtns = applyRoot.querySelectorAll('button, a');
+                    for (const btn of typeBtns) {{
+                        const text = normalizeText(btn.innerText || btn.textContent);
+                        if (text.includes('사람인이력서로지원') && isVisibleElement(btn)) {{
+                            saraminResumeTypeClicked = true;
+                            btn.click();
+                            return;
+                        }}
+                    }}
+                }}
+
+                // 1-b) 현재 선택된 이력서(.title_resume)가 목표와 이미 일치하면 바로 완료 처리
+                const currentTitleEl = applyRoot.querySelector('.box_round_shadow .title_resume');
+                if (currentTitleEl && isVisibleElement(currentTitleEl)) {{
+                    const currentNorm = normalizeText(currentTitleEl.textContent);
+                    if (currentNorm && currentNorm.includes(targetNorm)) {{
+                        resumeSelected = true;
+                        showToast(
+                            '이력서 선택 완료(' + CONFIG.resumeTitle + ')! 내용을 확인하고 직접 지원해 주세요.',
+                            'ready'
+                        );
+                        return;
+                    }}
+                }}
+
+                // 1-c) 이력서 변경 레이어(.layer_second)가 열려 있으면 목표 라디오 선택 후 [이력서 선택 완료] 클릭
+                const layerSecond = applyRoot.querySelector('.layer_second');
+                if (layerSecond && isVisibleElement(layerSecond)) {{
+                    const layerItems = layerSecond.querySelectorAll('ul.list_resume li, .list_resume li, .resume_list li');
+                    for (const item of layerItems) {{
+                        if (isFinalSubmitElement(item)) continue;
+                        const itemNorm = normalizeText(item.innerText || item.textContent);
+                        if (!itemNorm || !itemNorm.includes(targetNorm)) continue;
+
+                        const radio = item.querySelector('input[type="radio"], input[type="checkbox"]');
+                        const lbl = item.querySelector('label');
+                        if (radio) {{
+                            if (!radio.checked) {{
+                                radio.click();
+                                if (!radio.checked && lbl) lbl.click();
+                            }}
+                        }} else if (lbl) {{
+                            lbl.click();
+                        }} else {{
+                            item.click();
+                        }}
+
+                        const confirmBtns = layerSecond.querySelectorAll('.area_btns button, button, a');
+                        for (const cBtn of confirmBtns) {{
+                            if (isFinalSubmitElement(cBtn)) continue;
+                            const cText = normalizeText(cBtn.innerText || cBtn.textContent);
+                            if (
+                                (cText.includes('이력서선택완료') ||
+                                    cText === '선택완료' ||
+                                    cText === '변경완료' ||
+                                    cText === '확인') &&
+                                isVisibleElement(cBtn)
+                            ) {{
+                                console.log('[JobPilot][Resume][SARAMIN] 이력서 선택 완료 클릭:', cText);
+                                cBtn.click();
+                                resumeSelected = true;
+                                showToast(
+                                    '이력서 선택 완료(' + CONFIG.resumeTitle + ')! 내용을 확인하고 직접 지원해 주세요.',
+                                    'ready'
+                                );
+                                return;
+                            }}
+                        }}
+
+                        // 아직 확인 버튼이 렌더링되지 않았으면 재시도
+                        setTimeout(trySelectMappedResume, 300);
+                        return;
+                    }}
+                }}
+
+                // 1-d) 아직 이력서 변경 목록이 안 열렸으면 [이력서 변경] 버튼 클릭
+                if (saraminChangeAttempts < 6) {{
+                    const headBtns = applyRoot.querySelectorAll('.box_round_shadow .box_head button, .box_head button, button');
+                    for (const btn of headBtns) {{
+                        if (isFinalSubmitElement(btn)) continue;
+                        const text = normalizeText(btn.innerText || btn.textContent);
+                        if (text.includes('이력서변경') && isVisibleElement(btn)) {{
+                            saraminChangeAttempts += 1;
+                            console.log('[JobPilot][Resume][SARAMIN] 이력서 변경 버튼 클릭:', saraminChangeAttempts);
+                            btn.click();
+                            setTimeout(trySelectMappedResume, 400);
+                            return;
+                        }}
+                    }}
+                    // Vue 마운트 직후 버튼이 아직 안 보일 수 있으므로 재시도
+                    saraminChangeAttempts += 1;
+                    setTimeout(trySelectMappedResume, 400);
                 }}
             }}
         }}
 
         // 2) 잡코리아 전용: .dev-jobkorea-resume 섹션 확인 -> [변경] 클릭 -> 라디오 선택 -> [변경하기] 클릭
         if (CONFIG.platform === 'JOBKOREA') {{
-            const resumeSection = document.querySelector('.dev-jobkorea-resume') || document;
-            const currentResumeEl = resumeSection.querySelector('.section-content .resume-name');
-            if (currentResumeEl) {{
-                const currentNorm = normalizeText(currentResumeEl.textContent);
-                if (currentNorm && currentNorm.includes(targetNorm)) {{
-                    resumeSelected = true;
-                    showToast('이력서 자동 선택 완료: ' + CONFIG.resumeTitle);
-                    return;
-                }}
-            }}
-
-            const optionWrapper = resumeSection.querySelector('.option-wrapper');
-            const isOptionOpen = optionWrapper ? isVisibleElement(optionWrapper) : false;
-
-            if (!isOptionOpen && jobkoreaExpandAttempts < 6) {{
-                const changeBtn = resumeSection.querySelector(
+            for (const doc of docs) {{
+                const resumeSection = doc.querySelector('.dev-jobkorea-resume');
+                const currentResumeEl = (resumeSection || doc).querySelector(
+                    '.section-content .resume-name'
+                );
+                const optionWrapper = (resumeSection || doc).querySelector('.option-wrapper');
+                const isOptionOpen = optionWrapper ? isVisibleElement(optionWrapper) : false;
+                const changeBtn = (resumeSection || doc).querySelector(
                     'button.dev-jobkorea-resume-change, button.dev-btn-change'
                 );
-                if (changeBtn && isVisibleElement(changeBtn)) {{
-                    jobkoreaExpandAttempts += 1;
-                    changeBtn.click();
-                    setTimeout(trySelectMappedResume, 350);
-                    return;
+
+                if (resumeSection || currentResumeEl || changeBtn) {{
+                    console.log('[JobPilot][Resume][JOBKOREA] DOM 상태:', {{
+                        hasResumeSection: Boolean(resumeSection),
+                        currentResumeText: currentResumeEl ? currentResumeEl.textContent?.trim() : null,
+                        hasOptionWrapper: Boolean(optionWrapper),
+                        isOptionOpen,
+                        hasChangeBtn: Boolean(changeBtn),
+                        changeBtnVisible: changeBtn ? isVisibleElement(changeBtn) : false,
+                        jobkoreaExpandAttempts,
+                    }});
                 }}
-            }}
 
-            if (isOptionOpen && optionWrapper) {{
-                const radios = optionWrapper.querySelectorAll(
-                    'input[name="R_No_radio"], input[type="radio"]'
-                );
-                for (const radio of radios) {{
-                    const dataTitle = normalizeText(radio.getAttribute('data-title') || '');
-                    const labelEl =
-                        radio.id && optionWrapper.querySelector('label[for="' + radio.id + '"]')
-                            ? optionWrapper.querySelector('label[for="' + radio.id + '"]')
-                            : radio.closest('label');
-                    const labelNorm = normalizeText(labelEl ? labelEl.textContent : '');
-                    const candidate = dataTitle || labelNorm;
-                    if (!candidate || !candidate.includes(targetNorm)) continue;
-
-                    if (!radio.checked) {{
-                        if (labelEl && isVisibleElement(labelEl)) {{
-                            labelEl.click();
-                        }} else {{
-                            radio.click();
-                        }}
+                if (currentResumeEl) {{
+                    const currentNorm = normalizeText(currentResumeEl.textContent);
+                    if (currentNorm && currentNorm.includes(targetNorm)) {{
+                        resumeSelected = true;
+                        showToast(
+                            '이력서 선택 완료(' + CONFIG.resumeTitle + ')! 내용을 확인하고 직접 지원해 주세요.',
+                            'ready'
+                        );
+                        return;
                     }}
-                    const applyChangeBtn = optionWrapper.querySelector(
-                        '.dev-btn-submit-change, .btn-submit-change'
+                }}
+
+                if (!isOptionOpen && jobkoreaExpandAttempts < 6) {{
+                    if (changeBtn && isVisibleElement(changeBtn)) {{
+                        jobkoreaExpandAttempts += 1;
+                        console.log('[JobPilot][Resume][JOBKOREA] 변경 버튼 클릭:', jobkoreaExpandAttempts);
+                        changeBtn.click();
+                        setTimeout(trySelectMappedResume, 350);
+                        return;
+                    }}
+                }}
+
+                if (isOptionOpen && optionWrapper) {{
+                    const radios = optionWrapper.querySelectorAll(
+                        'input[name="R_No_radio"], input[type="radio"]'
                     );
-                    if (applyChangeBtn && isVisibleElement(applyChangeBtn)) {{
-                        applyChangeBtn.click();
+                    console.log(
+                        '[JobPilot][Resume][JOBKOREA] 라디오 후보:',
+                        Array.from(radios).map((r) => ({{
+                            id: r.id,
+                            dataTitle: r.getAttribute('data-title'),
+                        }}))
+                    );
+                    for (const radio of radios) {{
+                        const dataTitle = normalizeText(radio.getAttribute('data-title') || '');
+                        const labelEl =
+                            radio.id && optionWrapper.querySelector('label[for="' + radio.id + '"]')
+                                ? optionWrapper.querySelector('label[for="' + radio.id + '"]')
+                                : radio.closest('label');
+                        const labelNorm = normalizeText(labelEl ? labelEl.textContent : '');
+                        const candidate = dataTitle || labelNorm;
+                        if (!candidate || !candidate.includes(targetNorm)) continue;
+
+                        if (!radio.checked) {{
+                            if (labelEl && isVisibleElement(labelEl)) {{
+                                labelEl.click();
+                            }} else {{
+                                radio.click();
+                            }}
+                        }}
+                        const applyChangeBtn = optionWrapper.querySelector(
+                            '.dev-btn-submit-change, .btn-submit-change'
+                        );
+                        if (applyChangeBtn && isVisibleElement(applyChangeBtn)) {{
+                            applyChangeBtn.click();
+                        }}
+                        resumeSelected = true;
+                        showToast(
+                            '이력서 선택 완료(' + CONFIG.resumeTitle + ')! 내용을 확인하고 직접 지원해 주세요.',
+                            'ready'
+                        );
+                        return;
                     }}
-                    resumeSelected = true;
-                    showToast('이력서 자동 선택 완료: ' + CONFIG.resumeTitle);
-                    return;
                 }}
             }}
         }}
@@ -504,35 +699,43 @@ pub fn build_injection_script(
             }}
         }}
 
-        // 4) 공통 이력서 목록(label / li / .rquickbanner-form-box / radio) 매칭 및 선택
-        const candidateContainers = document.querySelectorAll(
-            '.rquickbanner-form-box, .resume-item, .list-resume li, label, [role="radio"]'
-        );
-        for (const container of candidateContainers) {{
-            const textNorm = normalizeText(container.innerText || container.textContent);
-            if (!textNorm || !textNorm.includes(targetNorm)) continue;
-            if (isFinalSubmitElement(container)) continue;
+        // 4) 공통 이력서 목록(label / li / .rquickbanner-form-box / radio) 매칭 및 선택 (동일 출처 iframe 내부 포함)
+        for (const doc of docs) {{
+            const candidateContainers = doc.querySelectorAll(
+                '.rquickbanner-form-box, .resume-item, .list-resume li, label, [role="radio"]'
+            );
+            for (const container of candidateContainers) {{
+                const textNorm = normalizeText(container.innerText || container.textContent);
+                if (!textNorm || !textNorm.includes(targetNorm)) continue;
+                if (isFinalSubmitElement(container)) continue;
 
-            const radio =
-                container.querySelector('input[type="radio"], input[type="checkbox"]') ||
-                (container.tagName === 'LABEL' && container.getAttribute('for')
-                    ? document.getElementById(container.getAttribute('for'))
-                    : null);
+                const radio =
+                    container.querySelector('input[type="radio"], input[type="checkbox"]') ||
+                    (container.tagName === 'LABEL' && container.getAttribute('for')
+                        ? doc.getElementById(container.getAttribute('for'))
+                        : null);
 
-            if (radio) {{
-                if (!radio.checked) {{
-                    radio.click();
+                if (radio) {{
+                    if (!radio.checked) {{
+                        radio.click();
+                    }}
+                    resumeSelected = true;
+                    showToast(
+                        '이력서 선택 완료(' + CONFIG.resumeTitle + ')! 내용을 확인하고 직접 지원해 주세요.',
+                        'ready'
+                    );
+                    return;
                 }}
-                resumeSelected = true;
-                showToast('이력서 자동 선택 완료: ' + CONFIG.resumeTitle);
-                return;
-            }}
 
-            if (!EXCLUDED_ACTION_PATTERNS.some((ex) => textNorm.includes(ex))) {{
-                container.click();
-                resumeSelected = true;
-                showToast('이력서 자동 선택 완료: ' + CONFIG.resumeTitle);
-                return;
+                if (!EXCLUDED_ACTION_PATTERNS.some((ex) => textNorm.includes(ex))) {{
+                    container.click();
+                    resumeSelected = true;
+                    showToast(
+                        '이력서 선택 완료(' + CONFIG.resumeTitle + ')! 내용을 확인하고 직접 지원해 주세요.',
+                        'ready'
+                    );
+                    return;
+                }}
             }}
         }}
     }}
@@ -541,13 +744,13 @@ pub fn build_injection_script(
      * 사용자가 최종 제출 버튼을 직접 클릭(isTrusted === true)했을 때
      * Tauri 네이티브 이벤트('app://job-applied')를 방출해 메인 창 UI와 DB를 즉시 갱신합니다.
      */
-    function bindSubmitDetection() {{
-        document.addEventListener(
+    function bindSubmitDetectionForDoc(doc) {{
+        doc.addEventListener(
             'click',
             (event) => {{
                 if (applyReported || !event.isTrusted) return;
                 const target =
-                    event.target instanceof Element
+                    event.target && event.target.nodeType === 1
                         ? event.target.closest('button, a, input[type="submit"], input[type="button"]')
                         : null;
                 if (!target || !isFinalSubmitElement(target)) return;
@@ -670,7 +873,10 @@ pub fn build_injection_script(
 
             if (loginTarget && sessionStorage.getItem(LOGIN_REDIRECT_KEY) !== '1') {{
                 sessionStorage.setItem(LOGIN_REDIRECT_KEY, '1');
-                showToast('비로그인 상태가 감지되어 로그인 화면으로 이동합니다.');
+                showToast(
+                    '비로그인 상태가 감지되어 로그인 화면으로 이동 중입니다. 잠시만 기다려 주세요...',
+                    'working'
+                );
                 window.location.href = loginTarget;
             }}
         }} catch (_err) {{
@@ -721,21 +927,20 @@ pub fn build_injection_script(
     }}
 
     function bootstrap() {{
-        bindSubmitDetection();
         ensureKeepLoginChecked();
         runLifecycleTick();
         scheduleSocialRefreshAfterLoad();
 
-        // 동적 모달/SPA 렌더링 감시용 MutationObserver 등록
-        if (document.documentElement) {{
-            const observer = new MutationObserver(() => {{
+        // 동적 모달 및 동일 출처 iframe 렌더링 감시용 디바운스 MutationObserver 등록
+        let debounceTimer = null;
+        const handleMutation = () => {{
+            if (debounceTimer) clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => {{
+                ensureDocumentObservers(handleMutation);
                 trySelectMappedResume();
-            }});
-            observer.observe(document.documentElement, {{
-                childList: true,
-                subtree: true,
-            }});
-        }}
+            }}, 200);
+        }};
+        ensureDocumentObservers(handleMutation);
 
         // 주기적으로 로그인 상태인 경우에만 쿠키 만료 기한(+30일)을 연장합니다.
         setInterval(() => {{

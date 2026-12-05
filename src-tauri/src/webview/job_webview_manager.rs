@@ -123,6 +123,7 @@ pub fn open_job_webview_embedded(
     })?;
 
     let profile_dir = resolve_webview_profile_dir(app_handle, trace_id)?;
+    let app_for_new_window = app_handle.clone();
     let config_store_for_load = Arc::clone(active_job_config_store());
 
     let builder = tauri::webview::WebviewBuilder::new(
@@ -148,15 +149,35 @@ pub fn open_job_webview_embedded(
         }
     })
     .on_new_window(move |url, _features| {
-        // NewWindowResponse::Allow를 사용하면 호출한 웹뷰(add_child)와 동일한
-        // CoreWebView2Environment(쿠키/세션) 및 window.opener를 그대로 상속하며,
-        // 인증 완료 후 사이트 자체 window.close()로 안전하게 닫힙니다.
         let scheme = url.scheme();
-        if scheme == "https" || scheme == "http" {
-            NewWindowResponse::Allow
-        } else {
-            NewWindowResponse::Deny
+        if scheme != "https" && scheme != "http" {
+            return NewWindowResponse::Deny;
         }
+        let lower_url = url.as_str().to_ascii_lowercase();
+        let is_apply_popup = (lower_url.contains("jobkorea.co.kr")
+            || lower_url.contains("saramin.co.kr"))
+            && (lower_url.contains("onpass")
+                || lower_url.contains("apply")
+                || lower_url.contains("support"))
+            && !lower_url.contains("/login")
+            && !lower_url.contains("oauth")
+            && !lower_url.contains("sign-in-with");
+
+        if is_apply_popup {
+            // 잡코리아/사람인 입사지원 팝업은 별도 창 대신 현재 스플릿 웹뷰 안에서 바로 열어
+            // 동일 세션 쿠키와 이력서 자동 선택 스크립트가 그대로 동작하도록 처리합니다.
+            let app_clone = app_for_new_window.clone();
+            let target_url = url.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Some(wv) = app_clone.get_webview(JOB_WEBVIEW_LABEL) {
+                    let _ = wv.navigate(target_url);
+                }
+            });
+            return NewWindowResponse::Deny;
+        }
+
+        // 소셜 OAuth 팝업(네이버/카카오)은 window.opener 유지를 위해 Allow로 엽니다.
+        NewWindowResponse::Allow
     });
 
     main_window

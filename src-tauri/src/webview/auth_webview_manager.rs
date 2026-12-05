@@ -117,7 +117,16 @@ pub fn open_social_auth_webview_embedded(
     .data_directory(profile_dir)
     .initialization_script(
         r#"(function () {
+            function showAuthGuideToast() {
+                if (!document.body || document.getElementById('jobpilot-auth-guide')) return;
+                var toast = document.createElement('div');
+                toast.id = 'jobpilot-auth-guide';
+                toast.textContent = '세션 유지를 위해 QR·일회용 대신 일반 ID/비밀번호 로그인을 이용해 주세요.';
+                toast.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147483647;background:rgba(15,23,42,0.94);color:#7CEBFF;border:1px solid rgba(0,210,255,0.45);border-radius:10px;padding:8px 12px;font-size:12px;font-weight:600;box-shadow:0 8px 20px rgba(0,0,0,0.4);white-space:nowrap;pointer-events:none;';
+                document.body.appendChild(toast);
+            }
             function checkKeepLogin() {
+                showAuthGuideToast();
                 var selectors = ['#loginStay', 'input[name="nvlong"]', 'input[name="stay_signed_in"]', '#staySignedIn'];
                 for (var i = 0; i < selectors.length; i++) {
                     var el = document.querySelector(selectors[i]);

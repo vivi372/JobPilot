@@ -253,12 +253,6 @@ impl CrawlManager {
             Arc::clone(&self.semaphore),
             &self.config.jobkorea_base_url,
         );
-        let incruit = IncruitCrawler::with_base_urls(
-            self.client.clone(),
-            Arc::clone(&self.semaphore),
-            &self.config.incruit_search_base_url,
-            &self.config.incruit_job_base_url,
-        );
 
         let mut tasks = Vec::with_capacity(target_jobs.len());
         for (idx, job) in target_jobs.iter().enumerate() {
@@ -267,7 +261,6 @@ impl CrawlManager {
             let task_trace_id = resolved_trace_id.clone();
             let saramin_ref = &saramin;
             let jobkorea_ref = &jobkorea;
-            let incruit_ref = &incruit;
 
             tasks.push(async move {
                 let detail_result = match platform.as_str() {
@@ -275,7 +268,7 @@ impl CrawlManager {
                     "JOBKOREA" => {
                         Some(jobkorea_ref.fetch_detail(&external_id, &task_trace_id).await)
                     }
-                    "INCRUIT" => Some(incruit_ref.fetch_detail(&external_id, &task_trace_id).await),
+                    "INCRUIT" => None,
                     _ => {
                         tracing::warn!(
                             trace_id = %task_trace_id,
@@ -904,13 +897,11 @@ mod tests {
         assert_eq!(jobs[3].is_remote, 0);
         assert!(jobs[3].tech_tags.is_empty());
 
-        // 4: 인크루트 EUC-KR 실측 상세 픽스처(Python) 보강 검증
-        assert!(jobs[4].tech_tags.contains(&"Python".to_string()));
-
-        // 5: 인크루트 EUC-KR 풀재택(Go, Kubernetes) 보강 검증
-        assert_eq!(jobs[5].is_remote, 2);
-        assert!(jobs[5].tech_tags.contains(&"Go".to_string()));
-        assert!(jobs[5].tech_tags.contains(&"Kubernetes".to_string()));
+        // 4~5: 인크루트는 수집/상세 보강 대상에서 제외되어 초기값 유지
+        assert_eq!(jobs[4].is_remote, 0);
+        assert!(jobs[4].tech_tags.is_empty());
+        assert_eq!(jobs[5].is_remote, 0);
+        assert!(jobs[5].tech_tags.is_empty());
 
         // 6: 미지원 플랫폼은 초기값 유지
         assert_eq!(jobs[6].is_remote, 0);

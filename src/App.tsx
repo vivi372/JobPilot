@@ -297,7 +297,9 @@ export function App() {
       selectedPlatform === "ALL" &&
       selectedStatus === "ALL"
     ) {
-      const nonPassCount = jobs.filter((job) => job.status !== "PASS").length;
+      const nonPassCount = jobs.filter(
+        (job) => job.platform !== "INCRUIT" && job.status !== "PASS",
+      ).length;
       setProfileCounts((prev) => {
         if (prev[activeProfileId] === nonPassCount) {
           return prev;

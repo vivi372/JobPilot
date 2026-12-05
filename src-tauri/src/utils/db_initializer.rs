@@ -116,6 +116,24 @@ pub fn initialize_database(conn: &rusqlite::Connection, trace_id: &str) -> Resul
 
     ensure_app_settings_linked_social_column(conn, &resolved_trace_id)?;
 
+    let deleted_incruit = conn
+        .execute("DELETE FROM job_postings WHERE platform = 'INCRUIT'", [])
+        .map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("인크루트(INCRUIT) 기존 공고 정리에 실패했습니다: {err}"),
+                &resolved_trace_id,
+                err,
+            )
+        })?;
+    if deleted_incruit > 0 {
+        tracing::info!(
+            trace_id = %resolved_trace_id,
+            deleted_incruit,
+            "SQLite DB에서 기존 인크루트(INCRUIT) 공고를 일괄 삭제했습니다."
+        );
+    }
+
     tracing::info!(
         trace_id = %resolved_trace_id,
         "SQLite 데이터베이스 스키마 마이그레이션을 완료했습니다."

@@ -675,8 +675,12 @@ export function SystemSettingsTab({
           <Link2 className="w-3.5 h-3.5 text-[#00D2FF]" />
           <span>세션 유지용 소셜 계정 연동</span>
         </div>
-        <p className="text-[11px] text-[#7D97BA]">
+        <p className="text-[11px] text-[#7D97BA] leading-relaxed">
           채용 사이트 로그인 세션 유지를 위해 사용할 소셜 계정을 1회 로그인해 두세요.
+          <br />
+          <span className="text-[#5CE4FF]">
+            ※ 세션 유지를 위해 QR·일회용 로그인 대신 일반 ID/비밀번호 로그인(로그인 상태 유지 체크)을 이용해 주세요.
+          </span>
         </p>
 
         {linkedSocialProvider === "NONE" ? (
