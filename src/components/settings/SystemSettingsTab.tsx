@@ -9,11 +9,8 @@ import {
   Link2,
   Loader2,
   MapPin,
-  Plus,
   RefreshCw,
-  ShieldCheck,
   Unlink,
-  Wand2,
   X,
 } from "lucide-react";
 import { useTauriEvent } from "../../hooks/useTauriEvent";
@@ -104,19 +101,12 @@ function isValidGeminiKeyFormat(rawKey: string): boolean {
  */
 export function SystemSettingsTab({
   settings,
-  profileNames = [],
-  recommendedBlacklist = [],
-  isRecommendingBlacklist = false,
   isSavingSettings,
   onSaveSettings,
-  onRecommendBlacklist,
   onOpenSocialAuth,
 }: SystemSettingsTabProps) {
   const [geminiApiKey, setGeminiApiKey] = useState(
     () => settings?.gemini_api_key ?? "",
-  );
-  const [blacklistKeywords, setBlacklistKeywords] = useState<string[]>(
-    () => settings?.blacklist_keywords ?? [],
   );
   const [preferredLocations, setPreferredLocations] = useState<string[]>(
     () => settings?.preferred_locations ?? [],
@@ -127,7 +117,6 @@ export function SystemSettingsTab({
     );
   const [isLinkingSocial, setIsLinkingSocial] = useState(false);
 
-  const [newBlacklistWord, setNewBlacklistWord] = useState("");
   const [newLocationWord, setNewLocationWord] = useState("");
   const [showApiKey, setShowApiKey] = useState(false);
   const [apiTestStatus, setApiTestStatus] = useState<
@@ -159,7 +148,6 @@ export function SystemSettingsTab({
       return;
     }
     setGeminiApiKey(settings.gemini_api_key ?? "");
-    setBlacklistKeywords([...settings.blacklist_keywords]);
     setPreferredLocations([...settings.preferred_locations]);
     setLinkedSocialProvider(settings.linked_social_provider ?? "NONE");
   }, [settings]);
@@ -278,71 +266,6 @@ export function SystemSettingsTab({
   };
 
   /**
-   * 기피 키워드 블랙리스트 칩을 중복 없이 추가한다.
-   */
-  const handleAddBlacklistKeyword = () => {
-    const trimmed = newBlacklistWord.trim();
-    if (!trimmed) {
-      return;
-    }
-
-    setBlacklistKeywords((prev) =>
-      prev.includes(trimmed) ? prev : [...prev, trimmed],
-    );
-    setNewBlacklistWord("");
-  };
-
-  /**
-   * AI 추천 기피 키워드 칩 클릭 시 중복 없이 블랙리스트 목록에 추가한다.
-   */
-  const handleAddRecommendedBlacklist = (keyword: string) => {
-    const trimmed = keyword.trim();
-    if (!trimmed) {
-      return;
-    }
-    setBlacklistKeywords((prev) =>
-      prev.includes(trimmed) ? prev : [...prev, trimmed],
-    );
-  };
-
-  /**
-   * `[AI 기피어 추천]` 버튼 클릭 시 등록된 직무 프로필 이름을 기반으로 LLM 추천을 요청한다.
-   */
-  const handleRecommendBlacklist = async () => {
-    if (!onRecommendBlacklist || isRecommendingBlacklist || isSavingSettings) {
-      return;
-    }
-    setSaveFeedback(null);
-    try {
-      await onRecommendBlacklist(profileNames);
-    } catch (err: unknown) {
-      if (!isMountedRef.current) {
-        return;
-      }
-      setSaveFeedback({
-        type: "error",
-        message: extractErrorMessage(
-          err,
-          "AI 기피 키워드 추천 요청에 실패했습니다.",
-        ),
-      });
-    }
-  };
-
-  const unmergedRecommendedBlacklist = recommendedBlacklist.filter(
-    (kw) => kw.trim() && !blacklistKeywords.includes(kw.trim()),
-  );
-
-  /**
-   * 기피 키워드 블랙리스트 칩을 삭제한다.
-   */
-  const handleRemoveBlacklistKeyword = (targetKeyword: string) => {
-    setBlacklistKeywords((prev) =>
-      prev.filter((keyword) => keyword !== targetKeyword),
-    );
-  };
-
-  /**
    * 선호 근무 지역 칩을 중복 없이 추가한다.
    */
   const handleAddPreferredLocation = () => {
@@ -380,7 +303,7 @@ export function SystemSettingsTab({
     const payload: AppSettings = {
       id: settings?.id ?? 1,
       gemini_api_key: trimmedKey || null,
-      blacklist_keywords: blacklistKeywords,
+      blacklist_keywords: settings?.blacklist_keywords ?? [],
       preferred_locations: preferredLocations,
       linked_social_provider: linkedSocialProvider,
     };
@@ -497,112 +420,6 @@ export function SystemSettingsTab({
             {apiTestStatus === "testing" ? "검증 중..." : "연결 테스트"}
           </button>
         </div>
-      </div>
-
-      {/* 2. 기피 키워드 블랙리스트 관리 카드 */}
-      <div className="p-4 rounded-2xl bg-[#101C31] border border-[#1C3050] space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <label
-            htmlFor="jp-blacklist-input"
-            className="flex items-center gap-1.5 text-xs font-bold text-white"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-rose-400" />
-            <span>기피 키워드 블랙리스트</span>
-          </label>
-          {onRecommendBlacklist && (
-            <button
-              type="button"
-              onClick={() => {
-                void handleRecommendBlacklist();
-              }}
-              disabled={isRecommendingBlacklist || isSavingSettings}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#00D2FF]/15 hover:bg-[#00D2FF]/25 border border-[#00D2FF]/40 text-[#5CE4FF] text-[11px] font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isRecommendingBlacklist ? (
-                <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
-              ) : (
-                <Wand2 className="w-3 h-3" aria-hidden="true" />
-              )}
-              <span>
-                {isRecommendingBlacklist ? "추천 중..." : "AI 기피어 추천"}
-              </span>
-            </button>
-          )}
-        </div>
-        <p className="text-[11px] text-[#7D97BA]">
-          국비, KDT, 부트캠프, 파견 등 기피 키워드가 포함된 공고를 1차 필터링하거나 카드 상세에서 경고 표시합니다.
-        </p>
-
-        <div className="flex flex-wrap gap-1.5">
-          {blacklistKeywords.length === 0 ? (
-            <span className="text-[11px] text-[#647D9F]">
-              등록된 기피 키워드가 없습니다.
-            </span>
-          ) : (
-            blacklistKeywords.map((keyword) => (
-              <span
-                key={keyword}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-500/12 text-rose-300 border border-rose-500/30 text-xs font-medium"
-              >
-                <span>{keyword}</span>
-                <button
-                  type="button"
-                  aria-label={`${keyword} 블랙리스트 삭제`}
-                  onClick={() => handleRemoveBlacklistKeyword(keyword)}
-                  className="hover:text-white"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            ))
-          )}
-        </div>
-
-        <div className="flex gap-2 pt-1">
-          <input
-            id="jp-blacklist-input"
-            type="text"
-            placeholder="기피 키워드 추가 입력 (예: 파견, SI)"
-            value={newBlacklistWord}
-            onChange={(e) => setNewBlacklistWord(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                handleAddBlacklistKeyword();
-              }
-            }}
-            className="flex-1 bg-[#060B14] border border-[#1B2E4C] rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-[#00D2FF]"
-          />
-          <button
-            type="button"
-            onClick={handleAddBlacklistKeyword}
-            className="px-3 py-1.5 rounded-lg bg-[#162744] hover:bg-[#1E345A] text-xs font-semibold text-white"
-          >
-            추가
-          </button>
-        </div>
-
-        {/* AI 기피 키워드 추천 칩 목록 */}
-        {unmergedRecommendedBlacklist.length > 0 && (
-          <div className="pt-2 border-t border-[#1A2D4B] space-y-1.5">
-            <span className="block text-[11px] font-semibold text-[#7D97BA]">
-              AI 추천 기피어 (클릭하여 추가)
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {unmergedRecommendedBlacklist.map((keyword) => (
-                <button
-                  key={keyword}
-                  type="button"
-                  onClick={() => handleAddRecommendedBlacklist(keyword)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#0A1426] hover:bg-rose-500/15 text-[#8EA7CA] hover:text-rose-200 border border-[#1F3558] hover:border-rose-400/40 text-xs font-medium transition-colors"
-                >
-                  <Plus className="w-3 h-3" aria-hidden="true" />
-                  <span>{keyword}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* 3. 선호 근무 지역 설정 카드 */}

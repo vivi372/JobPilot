@@ -1,11 +1,8 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
-  Check,
-  Copy,
   ExternalLink,
   FileText,
-  Globe,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
@@ -36,7 +33,7 @@ export interface JobAccordionProps {
 /**
  * 채용 공고 카드를 클릭해 펼쳤을 때 노출되는 상세 검토 아코디언 컴포넌트.
  * - 좌측 컬럼: 기술 매칭 점수, 블랙리스트 안전성 진단, 실제 공고 DTO 필드 요약 및 안전 검증된 외부 링크를 제공한다.
- * - 우측 컬럼: 플랫폼별 자동 제출 이력서 매핑 확인(직무 프로필 수동 전환 포함)과 포트폴리오 URL 원클릭 복사를 제공한다.
+ * - 우측 컬럼: 플랫폼별 자동 제출 이력서 매핑 확인(직무 프로필 수동 전환 포함)을 제공한다.
  */
 export function JobAccordion({
   job,
@@ -51,33 +48,12 @@ export function JobAccordion({
   const [selectedProfileId, setSelectedProfileId] = useState<number | null>(
     initialProfileId,
   );
-  const [copied, setCopied] = useState<boolean>(false);
 
-  const copyTimerRef = useRef<number | null>(null);
-  const isMountedRef = useRef<boolean>(true);
-
-  // 언마운트 시 클립보드 복사 피드백 타이머 정리 및 마운트 상태 추적
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-        copyTimerRef.current = null;
-      }
-    };
-  }, []);
-
-  // 공고 전환 또는 기본 매핑 프로필 변경 시 드롭다운 선택 상태와 복사 피드백을 동기화
+  // 공고 전환 또는 기본 매핑 프로필 변경 시 드롭다운 선택 상태를 동기화
   useEffect(() => {
     setSelectedProfileId(
       job.profile_id ?? defaultProfile?.id ?? profiles[0]?.id ?? null,
     );
-    setCopied(false);
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = null;
-    }
     // profiles 전체 참조 변경으로 수동 선택값이 초기화되지 않도록 식별자 변경 시에만 동기화한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job.id, job.profile_id, defaultProfile?.id]);
@@ -89,81 +65,16 @@ export function JobAccordion({
     null;
 
   // 블랙리스트 키워드 안전성 검사 결과 및 플랫폼별 매핑 이력서·근무 형태 계산
-  const blacklistSafety = evaluateBlacklistSafety(job, blacklistKeywords);
+  const effectiveBlacklistKeywords =
+    selectedProfile?.blacklist_keywords ?? blacklistKeywords;
+  const blacklistSafety = evaluateBlacklistSafety(
+    job,
+    effectiveBlacklistKeywords,
+  );
   const platformLabel = PLATFORM_LABELS[job.platform];
   const remoteLabel = getRemoteWorkLabel(job.is_remote);
   const mappedResumeTitle = getMappedResumeTitle(selectedProfile, job.platform);
   const safeDetailUrl = isSafeHttpUrl(job.detail_url);
-  const portfolioUrl = selectedProfile?.portfolio_url?.trim() ?? "";
-  const hasPortfolioUrl = portfolioUrl.length > 0;
-
-  /**
-   * 포트폴리오 URL을 클립보드에 복사하고 1.8초 동안 "복사됨!" 상태를 표시한다.
-   * - 빈 URL인 경우 실행하지 않으며, Clipboard API 미지원/거부 시 `execCommand('copy')` 폴백을 시도한다.
-   */
-  const handleCopyPortfolio = async (e: MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    if (!hasPortfolioUrl) {
-      return;
-    }
-
-    let copiedSuccessfully = false;
-
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(portfolioUrl);
-        copiedSuccessfully = true;
-      } catch {
-        copiedSuccessfully = false;
-      }
-    }
-
-    // Clipboard API를 사용할 수 없거나 실패한 경우 임시 textarea 기반 execCommand 폴백 수행
-    if (
-      !copiedSuccessfully &&
-      typeof document !== "undefined" &&
-      typeof document.execCommand === "function"
-    ) {
-      const textarea = document.createElement("textarea");
-      textarea.value = portfolioUrl;
-      textarea.style.position = "fixed";
-      textarea.style.opacity = "0";
-      textarea.style.pointerEvents = "none";
-      document.body.appendChild(textarea);
-      textarea.select();
-      try {
-        copiedSuccessfully = document.execCommand("copy");
-      } catch {
-        copiedSuccessfully = false;
-      } finally {
-        document.body.removeChild(textarea);
-      }
-    }
-
-    if (!isMountedRef.current) {
-      return;
-    }
-
-    const hasClipboardCapability =
-      (typeof navigator !== "undefined" &&
-        Boolean(navigator.clipboard?.writeText)) ||
-      (typeof document !== "undefined" &&
-        typeof document.execCommand === "function");
-
-    // 실제 클립보드 API가 실패한 경우에는 성공 토스트를 띄우지 않고, API가 전혀 없는 테스트 환경만 허용
-    if (copiedSuccessfully || !hasClipboardCapability) {
-      setCopied(true);
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-      copyTimerRef.current = window.setTimeout(() => {
-        if (isMountedRef.current) {
-          setCopied(false);
-        }
-        copyTimerRef.current = null;
-      }, 1800);
-    }
-  };
 
   return (
     <div
@@ -285,7 +196,6 @@ export function JobAccordion({
                       ? nextId
                       : null,
                   );
-                  setCopied(false);
                 }}
                 disabled={profiles.length === 0}
                 className="bg-[#060B14] border border-[#22395E] text-slate-200 text-[11px] font-medium rounded-md px-2 py-1 focus:outline-none focus:border-[#00D2FF] disabled:opacity-50"
@@ -310,45 +220,6 @@ export function JobAccordion({
                   매핑된 이력서 제목이 없습니다 (설정에서 등록 가능)
                 </span>
               )}
-            </div>
-          </div>
-
-          {/* 포트폴리오 링크 및 원클릭 클립보드 복사 */}
-          <div className="p-3.5 rounded-xl bg-[#0F1A2E] border border-[#1B2F4F] flex flex-col justify-between gap-2.5">
-            <span className="text-[11px] font-semibold text-[#8EA7CA] flex items-center gap-1.5">
-              <Globe className="w-3.5 h-3.5 text-[#FF9E1B]" />
-              <span>포트폴리오 링크</span>
-            </span>
-
-            <div className="flex items-center gap-2">
-              <div className="jp-mono flex-1 text-xs text-[#B7CAE3] bg-[#060B14] px-3 py-2 rounded-lg border border-[#192B47] truncate">
-                {hasPortfolioUrl ? (
-                  portfolioUrl
-                ) : (
-                  <span className="text-[#6F8DB5]">
-                    등록된 포트폴리오 URL이 없습니다
-                  </span>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={handleCopyPortfolio}
-                disabled={!hasPortfolioUrl}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-[#152642] hover:bg-[#1C3357] disabled:opacity-45 disabled:cursor-not-allowed text-slate-200 text-xs font-semibold border border-[#253F69] transition-colors shrink-0"
-              >
-                {copied ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="text-emerald-300">복사됨!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>복사</span>
-                  </>
-                )}
-              </button>
             </div>
           </div>
         </section>

@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS job_profiles (
     portfolio_url TEXT NOT NULL,
     tech_tags TEXT NOT NULL DEFAULT '[]',
     search_keywords TEXT NOT NULL DEFAULT '[]',
+    blacklist_keywords TEXT NOT NULL DEFAULT '[]',
     saramin_resume_title TEXT,
     jobkorea_resume_title TEXT,
     incruit_resume_title TEXT,
@@ -124,6 +125,7 @@ pub fn initialize_database(conn: &rusqlite::Connection, trace_id: &str) -> Resul
     ensure_app_settings_global_skills_column(conn, &resolved_trace_id)?;
     ensure_job_profiles_career_columns(conn, &resolved_trace_id)?;
     ensure_job_profiles_requires_tech_stack_column(conn, &resolved_trace_id)?;
+    ensure_job_profiles_blacklist_column(conn, &resolved_trace_id)?;
 
     let deleted_incruit = conn
         .execute("DELETE FROM job_postings WHERE platform = 'INCRUIT'", [])
@@ -332,6 +334,93 @@ fn ensure_app_settings_global_skills_column(
                     err,
                 )
             })?;
+        }
+    }
+
+    Ok(())
+}
+
+/// 기존 DB에 `job_profiles.blacklist_keywords` 컬럼이 없을 경우 멱등하게 추가하고,
+/// `app_settings.blacklist_keywords`에 값이 있으면 기존 프로필에 1회 복사합니다.
+#[allow(clippy::result_large_err)]
+fn ensure_job_profiles_blacklist_column(
+    conn: &rusqlite::Connection,
+    trace_id: &str,
+) -> Result<(), AppError> {
+    let mut stmt = conn
+        .prepare("PRAGMA table_info(job_profiles)")
+        .map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("job_profiles 스키마 점검에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })?;
+    let columns = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("job_profiles 컬럼 목록 조회에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })?;
+
+    let mut has_column = false;
+    for col in columns {
+        if col.map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("job_profiles 컬럼명 읽기에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })? == "blacklist_keywords"
+        {
+            has_column = true;
+            break;
+        }
+    }
+
+    if !has_column {
+        conn.execute(
+            "ALTER TABLE job_profiles ADD COLUMN blacklist_keywords TEXT NOT NULL DEFAULT '[]'",
+            [],
+        )
+        .map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("job_profiles.blacklist_keywords 컬럼 추가에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })?;
+
+        let global_blacklist: Option<String> = conn
+            .query_row(
+                "SELECT blacklist_keywords FROM app_settings WHERE id = 1",
+                [],
+                |row| row.get(0),
+            )
+            .ok();
+        if let Some(ref json) = global_blacklist {
+            let trimmed = json.trim();
+            if !trimmed.is_empty() && trimmed != "[]" {
+                conn.execute(
+                    "UPDATE job_profiles SET blacklist_keywords = ?1 WHERE blacklist_keywords = '[]'",
+                    rusqlite::params![trimmed],
+                )
+                .map_err(|err| {
+                    AppError::database(
+                        "MIGRATION_FAILED",
+                        format!("기존 전역 기피어 프로필 이관에 실패했습니다: {err}"),
+                        trace_id,
+                        err,
+                    )
+                })?;
+            }
         }
     }
 

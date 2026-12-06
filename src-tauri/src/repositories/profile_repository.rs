@@ -21,6 +21,7 @@ type RawProfileTuple = (
     Option<String>,
     Option<String>,
     Option<String>,
+    Option<String>,
     i64,
     Option<i64>,
     i64,
@@ -55,6 +56,7 @@ fn extract_raw_profile(row: &rusqlite::Row<'_>) -> Result<RawProfileTuple, rusql
         row.get(13)?,
         row.get(14)?,
         row.get(15)?,
+        row.get(16)?,
     ))
 }
 
@@ -72,6 +74,7 @@ fn map_raw_profile(raw: RawProfileTuple, trace_id: &str) -> Result<JobProfile, A
         portfolio_url,
         tech_tags_json,
         search_keywords_json,
+        blacklist_keywords_json,
         saramin_resume_title,
         jobkorea_resume_title,
         incruit_resume_title,
@@ -88,6 +91,8 @@ fn map_raw_profile(raw: RawProfileTuple, trace_id: &str) -> Result<JobProfile, A
     let tech_tags = deserialize_string_vec(tech_tags_json, "tech_tags", trace_id)?;
     let search_keywords =
         deserialize_string_vec(search_keywords_json, "search_keywords", trace_id)?;
+    let blacklist_keywords =
+        deserialize_string_vec(blacklist_keywords_json, "blacklist_keywords", trace_id)?;
     let career_filter = CareerFilter {
         career_min: u8::try_from(career_min_int.clamp(0, 20)).unwrap_or(0),
         career_max: career_max_int.map(|v| u8::try_from(v.clamp(1, 20)).unwrap_or(20)),
@@ -101,6 +106,7 @@ fn map_raw_profile(raw: RawProfileTuple, trace_id: &str) -> Result<JobProfile, A
         portfolio_url,
         tech_tags,
         search_keywords,
+        blacklist_keywords,
         saramin_resume_title,
         jobkorea_resume_title,
         incruit_resume_title,
@@ -138,6 +144,11 @@ impl ProfileRepository {
             serialize_string_vec(&profile.tech_tags, "tech_tags", &resolved_trace_id)?;
         let search_keywords_json =
             serialize_string_vec(&profile.search_keywords, "search_keywords", &resolved_trace_id)?;
+        let blacklist_keywords_json = serialize_string_vec(
+            &profile.blacklist_keywords,
+            "blacklist_keywords",
+            &resolved_trace_id,
+        )?;
         // SQLite에는 불리언 전용 타입이 없으므로 INTEGER(1/0)로 명시 변환합니다.
         let is_active_int: i64 = i64::from(profile.is_active);
 
@@ -150,7 +161,7 @@ impl ProfileRepository {
         let include_irrelevant_int: i64 = i64::from(profile.career_filter.include_irrelevant);
         let requires_tech_stack_int: i64 = i64::from(profile.requires_tech_stack);
 
-        let sql = "INSERT INTO job_profiles (profile_name, portfolio_url, tech_tags, search_keywords, saramin_resume_title, jobkorea_resume_title, incruit_resume_title, career_min, career_max, include_newbie, include_irrelevant, requires_tech_stack, is_active) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)";
+        let sql = "INSERT INTO job_profiles (profile_name, portfolio_url, tech_tags, search_keywords, blacklist_keywords, saramin_resume_title, jobkorea_resume_title, incruit_resume_title, career_min, career_max, include_newbie, include_irrelevant, requires_tech_stack, is_active) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)";
         log_sql(
             &resolved_trace_id,
             sql,
@@ -159,6 +170,7 @@ impl ProfileRepository {
                 &profile.portfolio_url,
                 &tech_tags_json,
                 &search_keywords_json,
+                &blacklist_keywords_json,
                 &profile.saramin_resume_title,
                 &profile.jobkorea_resume_title,
                 &profile.incruit_resume_title,
@@ -180,6 +192,7 @@ impl ProfileRepository {
                     &profile.portfolio_url,
                     &tech_tags_json,
                     &search_keywords_json,
+                    &blacklist_keywords_json,
                     &profile.saramin_resume_title,
                     &profile.jobkorea_resume_title,
                     &profile.incruit_resume_title,
@@ -218,7 +231,7 @@ impl ProfileRepository {
         let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
         tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
 
-        let sql = "SELECT id, profile_name, portfolio_url, tech_tags, search_keywords, saramin_resume_title, jobkorea_resume_title, incruit_resume_title, career_min, career_max, include_newbie, include_irrelevant, requires_tech_stack, is_active, created_at, updated_at FROM job_profiles WHERE id = ?1";
+        let sql = "SELECT id, profile_name, portfolio_url, tech_tags, search_keywords, blacklist_keywords, saramin_resume_title, jobkorea_resume_title, incruit_resume_title, career_min, career_max, include_newbie, include_irrelevant, requires_tech_stack, is_active, created_at, updated_at FROM job_profiles WHERE id = ?1";
         log_sql(&resolved_trace_id, sql, &[&id]);
 
         let guard = lock_conn(conn, &resolved_trace_id)?;
@@ -277,7 +290,7 @@ impl ProfileRepository {
         let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
         tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
 
-        let sql = "SELECT id, profile_name, portfolio_url, tech_tags, search_keywords, saramin_resume_title, jobkorea_resume_title, incruit_resume_title, career_min, career_max, include_newbie, include_irrelevant, requires_tech_stack, is_active, created_at, updated_at FROM job_profiles WHERE is_active = 1 ORDER BY id ASC";
+        let sql = "SELECT id, profile_name, portfolio_url, tech_tags, search_keywords, blacklist_keywords, saramin_resume_title, jobkorea_resume_title, incruit_resume_title, career_min, career_max, include_newbie, include_irrelevant, requires_tech_stack, is_active, created_at, updated_at FROM job_profiles WHERE is_active = 1 ORDER BY id ASC";
         let empty_params: [&dyn std::fmt::Debug; 0] = [];
         log_sql(&resolved_trace_id, sql, &empty_params);
 
@@ -341,6 +354,11 @@ impl ProfileRepository {
             serialize_string_vec(&profile.tech_tags, "tech_tags", &resolved_trace_id)?;
         let search_keywords_json =
             serialize_string_vec(&profile.search_keywords, "search_keywords", &resolved_trace_id)?;
+        let blacklist_keywords_json = serialize_string_vec(
+            &profile.blacklist_keywords,
+            "blacklist_keywords",
+            &resolved_trace_id,
+        )?;
         let is_active_int: i64 = i64::from(profile.is_active);
 
         let career_min_int: i64 = i64::from(profile.career_filter.career_min.min(20));
@@ -352,7 +370,7 @@ impl ProfileRepository {
         let include_irrelevant_int: i64 = i64::from(profile.career_filter.include_irrelevant);
         let requires_tech_stack_int: i64 = i64::from(profile.requires_tech_stack);
 
-        let sql = "UPDATE job_profiles SET profile_name = ?1, portfolio_url = ?2, tech_tags = ?3, search_keywords = ?4, saramin_resume_title = ?5, jobkorea_resume_title = ?6, incruit_resume_title = ?7, career_min = ?8, career_max = ?9, include_newbie = ?10, include_irrelevant = ?11, requires_tech_stack = ?12, is_active = ?13, updated_at = CURRENT_TIMESTAMP WHERE id = ?14";
+        let sql = "UPDATE job_profiles SET profile_name = ?1, portfolio_url = ?2, tech_tags = ?3, search_keywords = ?4, blacklist_keywords = ?5, saramin_resume_title = ?6, jobkorea_resume_title = ?7, incruit_resume_title = ?8, career_min = ?9, career_max = ?10, include_newbie = ?11, include_irrelevant = ?12, requires_tech_stack = ?13, is_active = ?14, updated_at = CURRENT_TIMESTAMP WHERE id = ?15";
         log_sql(
             &resolved_trace_id,
             sql,
@@ -361,6 +379,7 @@ impl ProfileRepository {
                 &profile.portfolio_url,
                 &tech_tags_json,
                 &search_keywords_json,
+                &blacklist_keywords_json,
                 &profile.saramin_resume_title,
                 &profile.jobkorea_resume_title,
                 &profile.incruit_resume_title,
@@ -383,6 +402,7 @@ impl ProfileRepository {
                     &profile.portfolio_url,
                     &tech_tags_json,
                     &search_keywords_json,
+                    &blacklist_keywords_json,
                     &profile.saramin_resume_title,
                     &profile.jobkorea_resume_title,
                     &profile.incruit_resume_title,
@@ -415,7 +435,7 @@ impl ProfileRepository {
 
     /// 기본 키(`id`)에 해당하는 직무 프로필을 삭제합니다.
     ///
-    /// - 목적: 프로필 삭제 시 외래키 제약(`ON DELETE SET NULL`)에 따라 연관 공고의 `profile_id`가 `NULL`로 보존되도록 합니다.
+    /// - 목적: 프로필 삭제 시 미지원 공고(`status != 'APPLIED'`)는 일괄 삭제하고, 이미 지원한 공고(`status = 'APPLIED'`)만 `ON DELETE SET NULL`로 보존합니다.
     /// - 입력/인자: `conn` - 공유 DB 연결 풀, `id` - 삭제할 프로필 ID, `trace_id` - 분산 추적 식별자
     /// - 반환값: 삭제 성공 시 `Ok(())`
     /// - 에러: 삭제된 행이 0건이면 `DB_WARN_NOT_FOUND`, SQL 오류 시 `DB_ERROR_QUERY_FAILED`
@@ -425,10 +445,24 @@ impl ProfileRepository {
         let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
         tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
 
+        let delete_postings_sql =
+            "DELETE FROM job_postings WHERE profile_id = ?1 AND status != 'APPLIED'";
+        log_sql(&resolved_trace_id, delete_postings_sql, &[&id]);
+
         let sql = "DELETE FROM job_profiles WHERE id = ?1";
         log_sql(&resolved_trace_id, sql, &[&id]);
 
         let guard = lock_conn(conn, &resolved_trace_id)?;
+        guard
+            .execute(delete_postings_sql, rusqlite::params![id])
+            .map_err(|err| {
+                db_query_error(
+                    format!("직무 프로필(id={id})의 미지원 공고 정리에 실패했습니다: {err}"),
+                    &resolved_trace_id,
+                    err,
+                )
+            })?;
+
         let rows_affected = guard
             .execute(sql, rusqlite::params![id])
             .map_err(|err| {
@@ -470,6 +504,7 @@ mod tests {
             portfolio_url: "https://github.com/jobpilot-user".to_string(),
             tech_tags: vec!["Rust".to_string(), "Go".to_string()],
             search_keywords: vec!["백엔드".to_string(), "시스템 엔지니어".to_string()],
+            blacklist_keywords: Vec::new(),
             saramin_resume_title: Some("러스트 백엔드 이력서".to_string()),
             jobkorea_resume_title: Some("Rust/Go 서버 개발자".to_string()),
             incruit_resume_title: None,
@@ -629,15 +664,22 @@ mod tests {
                 .expect_err("미존재 id 수정은 실패해야 합니다");
         assert_eq!(missing_update_err.to_response().code, "DB_WARN_NOT_FOUND");
 
-        // 연관 job_postings 행 삽입 후 delete_profile 실행 시 profile_id가 NULL로 전환되는지 확인
+        // 연관 job_postings 행(미지원 NEW 1건, 지원완료 APPLIED 1건) 삽입 후 delete_profile 실행 시
+        // 미지원 공고는 삭제되고 APPLIED 공고만 profile_id가 NULL로 보존되는지 확인
         {
             let guard = lock_conn(&pool, "fk-insert").expect("락 획득 실패");
             guard
                 .execute(
-                    "INSERT INTO job_postings (platform, external_id, profile_id, company_name, title, detail_url) VALUES ('SARAMIN', 'ext-fk-1', ?1, '테스트회사', '러스트 공고', 'https://example.com/1')",
+                    "INSERT INTO job_postings (platform, external_id, profile_id, company_name, title, detail_url, status) VALUES ('SARAMIN', 'ext-fk-new', ?1, '테스트회사', '미지원 공고', 'https://example.com/1', 'NEW')",
                     [id1],
                 )
-                .expect("연관 공고 삽입 실패");
+                .expect("미지원 연관 공고 삽입 실패");
+            guard
+                .execute(
+                    "INSERT INTO job_postings (platform, external_id, profile_id, company_name, title, detail_url, status) VALUES ('SARAMIN', 'ext-fk-1', ?1, '테스트회사', '지원완료 공고', 'https://example.com/2', 'APPLIED')",
+                    [id1],
+                )
+                .expect("지원완료 연관 공고 삽입 실패");
         }
 
         ProfileRepository::delete_profile(&pool, id1, "trace-delete")
@@ -645,6 +687,18 @@ mod tests {
 
         {
             let guard = lock_conn(&pool, "fk-check").expect("락 획득 실패");
+            let new_remaining: i64 = guard
+                .query_row(
+                    "SELECT COUNT(*) FROM job_postings WHERE platform = 'SARAMIN' AND external_id = 'ext-fk-new'",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("미지원 공고 조회 실패");
+            assert_eq!(
+                new_remaining, 0,
+                "프로필 삭제 후 미지원(status != 'APPLIED') 공고는 함께 삭제되어야 합니다"
+            );
+
             let linked_profile_id: Option<i64> = guard
                 .query_row(
                     "SELECT profile_id FROM job_postings WHERE platform = 'SARAMIN' AND external_id = 'ext-fk-1'",
@@ -654,7 +708,7 @@ mod tests {
                 .expect("연관 공고 조회 실패");
             assert!(
                 linked_profile_id.is_none(),
-                "프로필 삭제 후 job_postings.profile_id는 ON DELETE SET NULL에 의해 NULL이어야 합니다"
+                "프로필 삭제 후 APPLIED 공고의 profile_id는 ON DELETE SET NULL에 의해 NULL이어야 합니다"
             );
         }
 

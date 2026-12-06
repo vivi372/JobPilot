@@ -73,6 +73,7 @@ function createProfileFixture(overrides: Partial<JobProfile> = {}): JobProfile {
     portfolio_url: "https://github.com/jobpilot/backend-portfolio",
     tech_tags: ["Rust", "TypeScript", "PostgreSQL"],
     search_keywords: ["백엔드 개발자", "Rust 엔지니어"],
+    blacklist_keywords: ["파견", "국비"],
     saramin_resume_title: "사람인 백엔드 이력서",
     jobkorea_resume_title: "잡코리아 백엔드 이력서",
     incruit_resume_title: "인크루트 백엔드 이력서",
@@ -252,6 +253,40 @@ function setupMockIpc(
 
       case "recommend_blacklist_keywords": {
         return ["단순유지보수", "전산OP", "데이터라벨링", "국비지원", "상주파견"];
+      }
+
+      case "delete_profile": {
+        const targetId = args.profile_id as number;
+        ctx.profiles = ctx.profiles.filter((p) => p.id !== targetId);
+        return undefined;
+      }
+
+      case "save_profile": {
+        const input = (args.profile ?? args) as Record<string, unknown>;
+        const savedProfile = createProfileFixture({
+          id: (input.id as number | null) ?? 99,
+          profile_name: String(input.profile_name ?? "새 프로필"),
+          portfolio_url: "",
+          tech_tags: (input.tech_tags as string[] | undefined) ?? [],
+          search_keywords: (input.search_keywords as string[] | undefined) ?? [],
+          blacklist_keywords:
+            (input.blacklist_keywords as string[] | undefined) ?? [],
+          requires_tech_stack: true,
+          is_active: (input.is_active as boolean | undefined) ?? true,
+        });
+        ctx.profiles = ctx.profiles.some((p) => p.id === savedProfile.id)
+          ? ctx.profiles.map((p) => (p.id === savedProfile.id ? savedProfile : p))
+          : [...ctx.profiles, savedProfile];
+        return {
+          profile: savedProfile,
+          expansion: {
+            job_title: savedProfile.profile_name,
+            queries: savedProfile.search_keywords,
+            requires_tech_stack: true,
+            recommended_blacklists: ["단순유지보수", "전산OP"],
+            reason: "테스트 직무 분석 결과",
+          },
+        };
       }
 
       case "save_settings": {
@@ -437,23 +472,13 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
     ) as HTMLElement;
     expect(targetCard).not.toBeNull();
 
-    // 1) 접힌 카드 클릭 시 JobAccordion이 펼쳐져 공고 요약, 매핑 이력서, 포트폴리오 복사 버튼이 노출된다.
+    // 1) 접힌 카드 클릭 시 JobAccordion이 펼쳐져 공고 요약과 매핑 이력서가 노출되고 포트폴리오 복사 UI는 제거되었다.
     fireEvent.click(targetCard);
 
     expect(within(targetCard).getByText(/공고 요약 & 필터링 진단/)).not.toBeNull();
     expect(within(targetCard).getByText(/"사람인 백엔드 이력서"/)).not.toBeNull();
-
-    const copyButton = within(targetCard).getByRole("button", { name: "복사" });
-    await act(async () => {
-      fireEvent.click(copyButton);
-    });
-
-    expect(writeTextMock).toHaveBeenCalledWith(
-      "https://github.com/jobpilot/backend-portfolio",
-    );
-    await waitFor(() => {
-      expect(within(targetCard).getByText("복사됨!")).not.toBeNull();
-    });
+    expect(within(targetCard).queryByText("포트폴리오 링크")).toBeNull();
+    expect(writeTextMock).not.toHaveBeenCalled();
 
     // 2) [공고 열기 & 지원] 클릭 -> `open_job_for_apply` IPC 호출 및 카드 상태가 `VIEWED`(`border-blue-500/50`)로 전이된다.
     const applyButton = within(targetCard).getByRole("button", {
@@ -653,23 +678,9 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
       ).not.toBeNull();
     });
 
-    // 기피 키워드 블랙리스트 칩 삭제 및 신규 추가 검증
-    fireEvent.click(
-      within(drawer).getByRole("button", { name: "국비 블랙리스트 삭제" }),
-    );
-    expect(within(drawer).queryByText("국비")).toBeNull();
+    // [설정 저장] 클릭 -> `save_settings` IPC가 변경된 페이로드로 호출되는지 확인 (전역 기피어 UI는 프로필별로 이동됨)
+    expect(within(drawer).queryByPlaceholderText(/기피 키워드 추가 입력/)).toBeNull();
 
-    const blacklistInput = within(drawer).getByPlaceholderText(
-      /기피 키워드 추가 입력/,
-    ) as HTMLInputElement;
-    fireEvent.change(blacklistInput, { target: { value: "야근필수" } });
-    const blacklistAddBtn =
-      blacklistInput.parentElement?.querySelector("button") ?? null;
-    expect(blacklistAddBtn).not.toBeNull();
-    fireEvent.click(blacklistAddBtn as HTMLButtonElement);
-    expect(within(drawer).getByText("야근필수")).not.toBeNull();
-
-    // [설정 저장] 클릭 -> `save_settings` IPC가 변경된 페이로드로 호출되는지 확인
     await act(async () => {
       fireEvent.click(
         within(drawer).getByRole("button", { name: "설정 저장" }),
@@ -681,7 +692,6 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
       settings: {
         id: 1,
         gemini_api_key: "AIzaSyUpdatedGeminiKey987654",
-        blacklist_keywords: ["파견", "야근필수"],
         preferred_locations: ["서울", "판교"],
       },
     });
@@ -808,10 +818,23 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
     ) as HTMLInputElement;
     expect(nameInput.value).toBe("백엔드 (복사본)");
 
-    const portfolioInput = within(drawer).getByLabelText(
-      /포트폴리오 웹사이트 URL/,
+    // 포트폴리오 웹사이트 URL 입력창이 제거되었는지 확인하고, 프로필별 기피어 편집이 동작하는지 검증한다.
+    expect(within(drawer).queryByLabelText(/포트폴리오 웹사이트 URL/)).toBeNull();
+
+    fireEvent.click(
+      within(drawer).getByRole("button", { name: "국비 블랙리스트 삭제" }),
+    );
+    expect(within(drawer).queryByText("국비")).toBeNull();
+
+    const profileBlacklistInput = within(drawer).getByPlaceholderText(
+      /기피 키워드 추가 입력/,
     ) as HTMLInputElement;
-    expect(portfolioInput.value).toBe("https://github.com/jobpilot/backend-portfolio");
+    fireEvent.change(profileBlacklistInput, { target: { value: "야근필수" } });
+    const profileBlacklistAddBtn =
+      profileBlacklistInput.parentElement?.querySelector("button") ?? null;
+    expect(profileBlacklistAddBtn).not.toBeNull();
+    fireEvent.click(profileBlacklistAddBtn as HTMLButtonElement);
+    expect(within(drawer).getByText("야근필수")).not.toBeNull();
 
     const saveCallsAfterDuplicate = mockedInvoke.mock.calls.filter(
       ([cmd]) => cmd === "save_profile",
@@ -872,23 +895,42 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
       expect(within(drawer).getByText("Next.js")).not.toBeNull();
     });
 
-    // 3) 시스템 설정 탭 -> [AI 기피어 추천] 클릭 후 추천 칩 클릭 시 블랙리스트에 추가된다.
-    fireEvent.click(within(drawer).getByRole("tab", { name: "시스템 설정" }));
+    // 3) [프로필 저장] 후 AI 맞춤 기피어 추천 카드가 노출되지 않으며, [AI 기피어 추천] 버튼 클릭 시 해당 프로필 전용 추천 칩이 표시된다.
+    await act(async () => {
+      fireEvent.click(
+        within(drawer).getByRole("button", { name: "프로필 저장" }),
+      );
+    });
+    expect(within(drawer).queryByTestId("blacklist-recommend-card")).toBeNull();
 
-    fireEvent.click(
-      within(drawer).getByRole("button", { name: /AI 기피어 추천/ }),
-    );
+    // 4) 직무 프로필 구분 뱃지, [AI 기피어 추천] 칩 추가, [프로필 삭제] 2단계 확인이 동작한다.
+    expect(within(drawer).getByText("개발·기술 직무")).not.toBeNull();
 
+    await act(async () => {
+      fireEvent.click(
+        within(drawer).getByRole("button", { name: /AI 기피어 추천/ }),
+      );
+    });
     await waitFor(() => {
       expect(within(drawer).getByText("단순유지보수")).not.toBeNull();
     });
 
-    fireEvent.click(
-      within(drawer).getByRole("button", { name: /단순유지보수/ }),
-    );
+    await act(async () => {
+      fireEvent.click(
+        within(drawer).getByRole("button", { name: /단순유지보수/ }),
+      );
+    });
     expect(
       within(drawer).getByRole("button", { name: "단순유지보수 블랙리스트 삭제" }),
     ).not.toBeNull();
+
+    fireEvent.click(within(drawer).getByRole("button", { name: "프로필 삭제" }));
+    await act(async () => {
+      fireEvent.click(within(drawer).getByRole("button", { name: "삭제 확인" }));
+    });
+    await waitFor(() => {
+      expect(within(drawer).getByText(/직무 프로필이 삭제되었습니다/)).not.toBeNull();
+    });
   });
 
   it("Scenario 8 (Task 11 & 12): 소셜 세션 연동 팝업 호출, app://session-linked 실시간 뱃지 갱신, 연동 해제 및 app://job-applied 반영이 동작한다", async () => {

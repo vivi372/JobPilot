@@ -114,6 +114,41 @@ export const useProfileStore = create<ProfileStore>()((set) => ({
   },
 
   /**
+   * 지정한 `profileId`의 직무 프로필을 삭제하고 로컬 목록 및 활성 프로필 ID를 갱신한다.
+   */
+  deleteProfile: async (profileId: number): Promise<void> => {
+    set({ isLoading: true, error: null });
+
+    try {
+      await loggedInvoke<void, { profile_id: number }>("delete_profile", {
+        profile_id: profileId,
+      });
+
+      set((state) => {
+        const nextProfiles = state.profiles.filter(
+          (profile) => profile.id !== profileId,
+        );
+        const nextActiveProfileId =
+          state.activeProfileId === profileId
+            ? (nextProfiles[0]?.id ?? null)
+            : state.activeProfileId;
+
+        return {
+          profiles: nextProfiles,
+          activeProfileId: nextActiveProfileId,
+          isLoading: false,
+        };
+      });
+    } catch (err: unknown) {
+      set({
+        error: extractErrorMessage(err, "직무 프로필 삭제에 실패했습니다."),
+        isLoading: false,
+      });
+      throw err;
+    }
+  },
+
+  /**
    * 직무명과 보유 기술 스택 태그를 기반으로 Gemini LLM 다중 검색 키워드 배열을 생성한다.
    *
    * - 동작: Tauri v2 커맨드 시그니처에 맞춰 `{ request: { profile_name, tech_tags } }` 형태로 전달하고, 반환된 키워드를 `recommendedKeywords`에 반영한다.

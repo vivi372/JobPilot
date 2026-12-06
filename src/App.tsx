@@ -63,6 +63,7 @@ export function App() {
     isLoading: isProfileLoading,
     error: profileError,
     saveProfile,
+    deleteProfile,
     generateKeywords,
     setActiveProfileId,
   } = useJobProfiles(true);
@@ -697,6 +698,7 @@ export function App() {
           isGeneratingKeywords={isGeneratingKeywords}
           isSavingProfile={isProfileLoading}
           onSaveProfile={saveProfile}
+          onDeleteProfile={deleteProfile}
           onGenerateKeywords={generateKeywords}
           settings={settings}
           recommendedBlacklist={recommendedBlacklist}
@@ -768,7 +770,7 @@ export function App() {
               profiles={profiles}
               activeProfile={activeProfile}
               activeJobId={activeJobId}
-              blacklistKeywords={settings?.blacklist_keywords ?? []}
+              blacklistKeywords={activeProfile?.blacklist_keywords ?? []}
               isLoading={isLoading}
               hasProfiles={profiles.length > 0}
               onlyApplied={selectedStatus === "APPLIED"}
@@ -817,7 +819,7 @@ export function App() {
           profiles={profiles}
           activeProfile={activeProfile}
           activeJobId={activeJobId}
-          blacklistKeywords={settings?.blacklist_keywords ?? []}
+          blacklistKeywords={activeProfile?.blacklist_keywords ?? []}
           isLoading={isLoading}
           hasProfiles={profiles.length > 0}
           onlyApplied={selectedStatus === "APPLIED"}

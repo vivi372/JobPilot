@@ -5,14 +5,14 @@ import {
   Copy,
   Cpu,
   FileText,
-  Globe,
   Plus,
   Search,
+  ShieldCheck,
+  Trash2,
   Wand2,
   X,
 } from "lucide-react";
 import { extractErrorMessage } from "../../services/tauri-client";
-import { useProfileStore } from "../../store";
 import type {
   AppSettings,
   CareerFilter,
@@ -20,7 +20,6 @@ import type {
   SaveProfileInput,
 } from "../../types";
 import { DEFAULT_CAREER_FILTER } from "../../types/profile";
-import { BlacklistRecommendModal } from "./BlacklistRecommendModal";
 import { CareerFilterSection } from "./CareerFilterSection";
 import { GlobalSkillSection } from "./GlobalSkillSection";
 
@@ -38,15 +37,23 @@ export interface ProfileSettingsTabProps {
   isGeneratingKeywords: boolean;
   /** 프로필 저장 요청 진행 중 여부 */
   isSavingProfile: boolean;
+  /** LLM이 추천한 기피 키워드 후보 목록 */
+  recommendedBlacklist?: string[];
+  /** AI 기피 키워드 추천 요청 진행 중 여부 */
+  isRecommendingBlacklist?: boolean;
   /** 전역 설정 객체 (전역 역량/툴 및 맞춤 기피어 연동용, 선택 사항) */
   settings?: AppSettings | null;
   /** 직무 프로필 신규 생성 또는 수정 저장 콜백 */
   onSaveProfile: (input: SaveProfileInput) => Promise<JobProfile>;
+  /** 직무 프로필 삭제 콜백 */
+  onDeleteProfile?: (profileId: number) => Promise<void>;
   /** 직무명과 기술 스택 기반 AI 검색어 추천 콜백 */
   onGenerateKeywords: (
     profileName: string,
     techTags: string[],
   ) => Promise<string[]>;
+  /** 직무명 기반 AI 기피 키워드 추천 요청 콜백 */
+  onRecommendBlacklist?: (profileNames: string[]) => Promise<string[]>;
   /** 전역 설정 저장 콜백 (선택 사항) */
   onSaveSettings?: (newSettings: AppSettings) => Promise<void>;
 }
@@ -62,6 +69,7 @@ function createDraftFromProfile(profile: JobProfile | null): SaveProfileInput {
       portfolio_url: "",
       tech_tags: [],
       search_keywords: [],
+      blacklist_keywords: [],
       saramin_resume_title: "",
       jobkorea_resume_title: "",
       incruit_resume_title: "",
@@ -76,6 +84,7 @@ function createDraftFromProfile(profile: JobProfile | null): SaveProfileInput {
     portfolio_url: profile.portfolio_url,
     tech_tags: [...profile.tech_tags],
     search_keywords: [...profile.search_keywords],
+    blacklist_keywords: [...(profile.blacklist_keywords ?? [])],
     saramin_resume_title: profile.saramin_resume_title ?? "",
     jobkorea_resume_title: profile.jobkorea_resume_title ?? "",
     incruit_resume_title: profile.incruit_resume_title ?? "",
@@ -117,12 +126,14 @@ function resolveInitialTargetId(
 export function ProfileSettingsTab({
   profiles,
   activeProfileId,
-  recommendedKeywords,
   isGeneratingKeywords,
   isSavingProfile,
+  isRecommendingBlacklist = false,
   settings = null,
   onSaveProfile,
+  onDeleteProfile,
   onGenerateKeywords,
+  onRecommendBlacklist,
   onSaveSettings,
 }: ProfileSettingsTabProps) {
   const [selectedId, setSelectedId] = useState<number | "new">(() =>
@@ -141,8 +152,11 @@ export function ProfileSettingsTab({
     createDraftFromProfile(selectedProfile),
   );
   const [newKeywordInput, setNewKeywordInput] = useState("");
-  const [showExpansionCard, setShowExpansionCard] = useState(false);
-  const lastExpansion = useProfileStore((state) => state.lastExpansion ?? null);
+  const [newBlacklistInput, setNewBlacklistInput] = useState("");
+  const [recommendedBlacklistByTarget, setRecommendedBlacklistByTarget] =
+    useState<Record<string, string[]>>({});
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [isDeletingProfile, setIsDeletingProfile] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     message: string;
@@ -218,6 +232,7 @@ export function ProfileSettingsTab({
       portfolio_url: sourceProfile.portfolio_url,
       tech_tags: [...sourceProfile.tech_tags],
       search_keywords: [...sourceProfile.search_keywords],
+      blacklist_keywords: [...(sourceProfile.blacklist_keywords ?? [])],
       saramin_resume_title: sourceProfile.saramin_resume_title ?? "",
       jobkorea_resume_title: sourceProfile.jobkorea_resume_title ?? "",
       incruit_resume_title: sourceProfile.incruit_resume_title ?? "",
@@ -229,6 +244,8 @@ export function ProfileSettingsTab({
     setSelectedId("new");
     setDraft(duplicatedDraft);
     setNewKeywordInput("");
+    setNewBlacklistInput("");
+    setConfirmDeleteId(null);
     setFeedback({
       type: "success",
       message: "프로필 내용이 복사되었습니다. 수정 후 저장해주세요.",
@@ -246,6 +263,8 @@ export function ProfileSettingsTab({
     userPickedNewRef.current = targetId === "new";
     setSelectedId(targetId);
     setNewKeywordInput("");
+    setNewBlacklistInput("");
+    setConfirmDeleteId(null);
     setFeedback(null);
   };
 
@@ -370,16 +389,27 @@ export function ProfileSettingsTab({
       return;
     }
 
+    const saraminTitle = draft.saramin_resume_title?.trim() ?? "";
+    const jobkoreaTitle = draft.jobkorea_resume_title?.trim() ?? "";
+    if (!saraminTitle && !jobkoreaTitle) {
+      setFeedback({
+        type: "error",
+        message: "사람인 또는 잡코리아 이력서 명칭을 최소 1개 이상 입력해 주세요.",
+      });
+      return;
+    }
+
     setFeedback(null);
 
     const payload: SaveProfileInput = {
       id: selectedId === "new" ? null : selectedId,
       profile_name: trimmedName,
-      portfolio_url: draft.portfolio_url.trim(),
+      portfolio_url: "",
       tech_tags: draft.tech_tags,
       search_keywords: draft.search_keywords,
-      saramin_resume_title: draft.saramin_resume_title?.trim() || null,
-      jobkorea_resume_title: draft.jobkorea_resume_title?.trim() || null,
+      blacklist_keywords: draft.blacklist_keywords ?? [],
+      saramin_resume_title: saraminTitle || null,
+      jobkorea_resume_title: jobkoreaTitle || null,
       incruit_resume_title: draft.incruit_resume_title?.trim() || null,
       career_filter: draft.career_filter ?? { ...DEFAULT_CAREER_FILTER },
       is_active: selectedProfile?.is_active ?? true,
@@ -394,7 +424,6 @@ export function ProfileSettingsTab({
       userPickedNewRef.current = false;
       setSelectedId(saved.id);
       setDraft(createDraftFromProfile(saved));
-      setShowExpansionCard(true);
       setFeedback({
         type: "success",
         message: `'${saved.profile_name}' 직무 프로필이 저장되었습니다.`,
@@ -410,16 +439,104 @@ export function ProfileSettingsTab({
     }
   };
 
-  // 아직 현재 초안에 포함되지 않은 최근 AI 추천 키워드만 보조 추천 칩으로 표시한다.
-  const unmergedRecommendations = useMemo(
-    () =>
-      recommendedKeywords.filter(
-        (kw) => kw.trim() && !draft.search_keywords.includes(kw.trim()),
-      ),
-    [recommendedKeywords, draft.search_keywords],
-  );
+  // 현재 편집 중인 프로필(selectedId)에 대해 추천받은 AI 기피어 중 아직 미등록된 항목만 표시한다.
+  const unmergedRecommendedBlacklist = useMemo(() => {
+    const current = draft.blacklist_keywords ?? [];
+    const targetRecommendations =
+      recommendedBlacklistByTarget[String(selectedId)] ?? [];
+    return targetRecommendations.filter(
+      (kw) => kw.trim() && !current.includes(kw.trim()),
+    );
+  }, [recommendedBlacklistByTarget, selectedId, draft.blacklist_keywords]);
 
-  const isBusy = isGeneratingKeywords || isSavingProfile;
+  const isBusy =
+    isGeneratingKeywords ||
+    isSavingProfile ||
+    isDeletingProfile ||
+    isRecommendingBlacklist;
+
+  /**
+   * `[AI 기피어 추천]` 버튼 클릭 시 현재 직무명을 기반으로 Gemini LLM 추천을 요청한다.
+   */
+  const handleRecommendBlacklist = async () => {
+    if (!onRecommendBlacklist || isBusy) {
+      return;
+    }
+    const trimmedName = draft.profile_name.trim();
+    if (!trimmedName) {
+      setFeedback({
+        type: "error",
+        message: "직무명을 입력한 후 AI 기피어 추천을 실행해 주세요.",
+      });
+      return;
+    }
+
+    setFeedback(null);
+    const originTargetKey = String(selectedId);
+    try {
+      const generated = await onRecommendBlacklist([trimmedName]);
+      if (!isMountedRef.current) {
+        return;
+      }
+      setRecommendedBlacklistByTarget((prev) => ({
+        ...prev,
+        [originTargetKey]: generated,
+      }));
+    } catch (err: unknown) {
+      if (!isMountedRef.current) {
+        return;
+      }
+      setFeedback({
+        type: "error",
+        message: extractErrorMessage(
+          err,
+          "AI 기피 키워드 추천 요청에 실패했습니다.",
+        ),
+      });
+    }
+  };
+
+  /**
+   * 현재 선택된 직무 프로필을 삭제한다.
+   */
+  const handleDeleteSelectedProfile = async () => {
+    if (!onDeleteProfile || !selectedProfile || isBusy) {
+      return;
+    }
+    const targetId = selectedProfile.id;
+    const targetName = selectedProfile.profile_name;
+    setIsDeletingProfile(true);
+    setFeedback(null);
+
+    try {
+      await onDeleteProfile(targetId);
+      if (!isMountedRef.current) {
+        return;
+      }
+      const remaining = profiles.filter((p) => p.id !== targetId);
+      const nextTarget: number | "new" = remaining[0]?.id ?? "new";
+      userPickedNewRef.current = remaining.length === 0;
+      setConfirmDeleteId(null);
+      setSelectedId(nextTarget);
+      setDraft(createDraftFromProfile(remaining[0] ?? null));
+      setFeedback({
+        type: "success",
+        message: `'${targetName}' 직무 프로필이 삭제되었습니다.`,
+      });
+    } catch (err: unknown) {
+      if (!isMountedRef.current) {
+        return;
+      }
+      setFeedback({
+        type: "error",
+        message: extractErrorMessage(err, "직무 프로필 삭제에 실패했습니다."),
+      });
+    } finally {
+      if (isMountedRef.current) {
+        setIsDeletingProfile(false);
+      }
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -433,13 +550,22 @@ export function ProfileSettingsTab({
                 type="button"
                 disabled={isBusy}
                 onClick={() => handleSelectTarget(profile.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                   isSelected
                     ? "bg-[#00D2FF]/15 text-[#5CE4FF] border-[#00D2FF]/45"
                     : "bg-[#101C31] text-[#849EC2] border-[#1C3050] hover:text-slate-200 hover:border-[#2A4570]"
                 }`}
               >
-                {profile.profile_name}
+                <span>{profile.profile_name}</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                    profile.requires_tech_stack
+                      ? "bg-[#00D2FF]/15 text-[#5CE4FF]"
+                      : "bg-slate-700/60 text-slate-300"
+                  }`}
+                >
+                  {profile.requires_tech_stack ? "개발·기술" : "일반"}
+                </span>
               </button>
               <button
                 type="button"
@@ -466,7 +592,7 @@ export function ProfileSettingsTab({
           }`}
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>+ 새 프로필 추가</span>
+          <span>새 프로필 추가</span>
         </button>
       </div>
 
@@ -482,7 +608,18 @@ export function ProfileSettingsTab({
             </span>
           </span>
           {selectedId !== "new" && selectedProfile && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap justify-end">
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                  selectedProfile.requires_tech_stack
+                    ? "bg-[#00D2FF]/12 text-[#5CE4FF] border-[#00D2FF]/35"
+                    : "bg-slate-800 text-slate-300 border-slate-600/50"
+                }`}
+              >
+                {selectedProfile.requires_tech_stack
+                  ? "개발·기술 직무"
+                  : "일반 직무"}
+              </span>
               <button
                 type="button"
                 disabled={isBusy}
@@ -493,6 +630,41 @@ export function ProfileSettingsTab({
                 <Copy className="w-3 h-3" aria-hidden="true" />
                 <span>복제</span>
               </button>
+              {onDeleteProfile &&
+                (confirmDeleteId === selectedProfile.id ? (
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => {
+                        void handleDeleteSelectedProfile();
+                      }}
+                      className="px-2 py-1 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/45 hover:bg-rose-500/30 text-[11px] font-bold transition-colors disabled:opacity-50"
+                    >
+                      {isDeletingProfile ? "삭제 중..." : "삭제 확인"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="px-2 py-1 rounded-lg bg-[#0A1324] text-[#8EA7CA] border border-[#1B2E4C] hover:text-white text-[11px] font-semibold"
+                    >
+                      취소
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => setConfirmDeleteId(selectedProfile.id)}
+                    aria-label="프로필 삭제"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0A1324] text-rose-300 border border-rose-500/30 hover:bg-rose-500/15 text-[11px] font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    title="현재 직무 프로필 삭제"
+                  >
+                    <Trash2 className="w-3 h-3" aria-hidden="true" />
+                    <span>삭제</span>
+                  </button>
+                ))}
               <span className="jp-mono text-[11px] text-[#7D97BA]">
                 ID #{selectedId}
               </span>
@@ -520,27 +692,6 @@ export function ProfileSettingsTab({
             }}
             placeholder="예: 백엔드, 프론트엔드, Rust 시스템 엔지니어"
             className="w-full bg-[#060B14] border border-[#1B2E4C] rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-[#00D2FF]"
-          />
-        </div>
-
-        {/* 포트폴리오 URL */}
-        <div>
-          <label
-            htmlFor="jp-portfolio-url"
-            className="flex items-center gap-1.5 text-[11px] font-semibold text-[#8EA7CA] mb-1"
-          >
-            <Globe className="w-3.5 h-3.5 text-[#00D2FF]" />
-            <span>포트폴리오 웹사이트 URL</span>
-          </label>
-          <input
-            id="jp-portfolio-url"
-            type="text"
-            value={draft.portfolio_url}
-            onChange={(e) =>
-              setDraft((prev) => ({ ...prev, portfolio_url: e.target.value }))
-            }
-            placeholder="https://github.com/username 또는 포트폴리오 URL"
-            className="jp-mono w-full bg-[#060B14] border border-[#1B2E4C] rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-[#00D2FF]"
           />
         </div>
 
@@ -594,25 +745,6 @@ export function ProfileSettingsTab({
             )}
           </div>
 
-          {unmergedRecommendations.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#162742]">
-              <span className="text-[10px] font-semibold text-[#7D97BA]">
-                최근 추천 키워드 추가:
-              </span>
-              {unmergedRecommendations.map((kw) => (
-                <button
-                  key={kw}
-                  type="button"
-                  onClick={() => handleAddSearchKeyword(kw)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#13233E] hover:bg-[#1B3155] text-[#8EEAFF] border border-[#00D2FF]/30 text-[10px] font-medium transition-colors"
-                >
-                  <Plus className="w-2.5 h-2.5" />
-                  <span>{kw}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
           <div className="flex gap-1.5">
             <input
               id="jp-search-keyword-input"
@@ -650,11 +782,155 @@ export function ProfileSettingsTab({
           }
         />
 
+        {/* 프로필별 기피 키워드 블랙리스트 관리 영역 */}
+        <div className="p-3 rounded-xl bg-[#0A1324] border border-[#192B47] space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="jp-profile-blacklist-input"
+              className="text-[11px] font-bold text-slate-200 flex items-center gap-1.5"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-rose-400" />
+              <span>직무별 기피 키워드 블랙리스트</span>
+            </label>
+            {onRecommendBlacklist && (
+              <button
+                type="button"
+                onClick={() => {
+                  void handleRecommendBlacklist();
+                }}
+                disabled={isBusy}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#00D2FF]/15 hover:bg-[#00D2FF]/25 text-[#5CE4FF] border border-[#00D2FF]/40 text-[11px] font-bold transition-all disabled:opacity-50"
+              >
+                <Wand2
+                  className={`w-3 h-3 ${isRecommendingBlacklist ? "animate-spin" : ""}`}
+                />
+                <span>
+                  {isRecommendingBlacklist ? "추천 중..." : "AI 기피어 추천"}
+                </span>
+              </button>
+            )}
+          </div>
+          <p className="text-[11px] text-[#7D97BA]">
+            이 직무 프로필에서 제외할 기피 키워드(예: SI, 파견, KDT)를 등록하면 크롤링 시 1차 필터링됩니다.
+          </p>
+
+          <div className="flex flex-wrap gap-1.5">
+            {(draft.blacklist_keywords ?? []).length === 0 ? (
+              <span className="text-[11px] text-[#647D9F]">
+                등록된 기피 키워드가 없습니다.
+              </span>
+            ) : (
+              (draft.blacklist_keywords ?? []).map((keyword) => (
+                <span
+                  key={keyword}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-500/12 text-rose-300 border border-rose-500/30 text-[11px] font-medium"
+                >
+                  <span>{keyword}</span>
+                  <button
+                    type="button"
+                    aria-label={`${keyword} 블랙리스트 삭제`}
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        blacklist_keywords: (prev.blacklist_keywords ?? []).filter(
+                          (k) => k !== keyword,
+                        ),
+                      }))
+                    }
+                    className="hover:text-white"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              ))
+            )}
+          </div>
+
+          <div className="flex gap-1.5">
+            <input
+              id="jp-profile-blacklist-input"
+              type="text"
+              placeholder="기피 키워드 추가 입력 (예: 파견, SI)"
+              value={newBlacklistInput}
+              onChange={(e) => setNewBlacklistInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  const trimmed = newBlacklistInput.trim();
+                  if (!trimmed) return;
+                  setDraft((prev) => {
+                    const current = prev.blacklist_keywords ?? [];
+                    if (current.includes(trimmed)) return prev;
+                    return { ...prev, blacklist_keywords: [...current, trimmed] };
+                  });
+                  setNewBlacklistInput("");
+                }
+              }}
+              className="flex-1 bg-[#060B14] border border-[#1B2E4C] rounded-lg px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-rose-400"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const trimmed = newBlacklistInput.trim();
+                if (!trimmed) return;
+                setDraft((prev) => {
+                  const current = prev.blacklist_keywords ?? [];
+                  if (current.includes(trimmed)) return prev;
+                  return { ...prev, blacklist_keywords: [...current, trimmed] };
+                });
+                setNewBlacklistInput("");
+              }}
+              className="px-2.5 py-1 rounded-lg bg-[#162744] hover:bg-[#1E345A] text-xs font-semibold text-slate-200"
+            >
+              추가
+            </button>
+          </div>
+
+          {/* AI 추천 기피어 칩 목록 */}
+          {unmergedRecommendedBlacklist.length > 0 && (
+            <div className="pt-2 border-t border-[#182944] space-y-1.5">
+              <span className="block text-[10px] font-semibold text-[#7D97BA]">
+                AI 추천 기피어 (클릭하여 추가)
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {unmergedRecommendedBlacklist.map((keyword) => (
+                  <button
+                    key={keyword}
+                    type="button"
+                    onClick={() => {
+                      const trimmed = keyword.trim();
+                      if (!trimmed) return;
+                      setDraft((prev) => {
+                        const current = prev.blacklist_keywords ?? [];
+                        if (current.includes(trimmed)) return prev;
+                        return {
+                          ...prev,
+                          blacklist_keywords: [...current, trimmed],
+                        };
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#13233E] hover:bg-rose-500/15 text-[#8EA7CA] hover:text-rose-200 border border-[#1F3558] hover:border-rose-400/40 text-[11px] font-medium transition-colors"
+                  >
+                    <Plus className="w-2.5 h-2.5" aria-hidden="true" />
+                    <span>{keyword}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* 채용 플랫폼별 매핑 이력서 제목 입력란 */}
         <div className="space-y-2 pt-2 border-t border-[#1A2D4B]">
           <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#8EA7CA]">
             <FileText className="w-3.5 h-3.5 text-[#00D2FF]" />
-            <span>채용 사이트별 자동 선택 이력서 명칭</span>
+            <span>
+              채용 사이트별 자동 선택 이력서 명칭{" "}
+              <span className="text-rose-400">*</span>
+            </span>
+            <span className="text-[10px] text-[#7D97BA] font-normal">
+              (최소 1개 필수)
+            </span>
           </span>
 
           <div className="flex items-center gap-2">
@@ -674,7 +950,7 @@ export function ProfileSettingsTab({
                   saramin_resume_title: e.target.value,
                 }))
               }
-              placeholder="사람인 이력서 제목 (선택)"
+              placeholder="사람인 이력서 제목"
               className="flex-1 bg-[#060B14] border border-[#1B2E4C] rounded-lg px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-[#00D2FF]"
             />
           </div>
@@ -696,7 +972,7 @@ export function ProfileSettingsTab({
                   jobkorea_resume_title: e.target.value,
                 }))
               }
-              placeholder="잡코리아 이력서 제목 (선택)"
+              placeholder="잡코리아 이력서 제목"
               className="flex-1 bg-[#060B14] border border-[#1B2E4C] rounded-lg px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-[#00D2FF]"
             />
           </div>
@@ -733,29 +1009,6 @@ export function ProfileSettingsTab({
           </button>
         </div>
       </div>
-
-      {/* 직무 저장 후 Gemini 맞춤 기피어 추천 칩 카드 */}
-      {showExpansionCard && lastExpansion && settings && onSaveSettings && (
-        <BlacklistRecommendModal
-          expansion={lastExpansion}
-          currentBlacklists={settings.blacklist_keywords}
-          onToggleBlacklistKeyword={(keyword) => {
-            const exists = settings.blacklist_keywords.some(
-              (k) => k.toLowerCase() === keyword.toLowerCase(),
-            );
-            const nextBlacklists = exists
-              ? settings.blacklist_keywords.filter(
-                  (k) => k.toLowerCase() !== keyword.toLowerCase(),
-                )
-              : [...settings.blacklist_keywords, keyword];
-            void onSaveSettings({
-              ...settings,
-              blacklist_keywords: nextBlacklists,
-            });
-          }}
-          onDismiss={() => setShowExpansionCard(false)}
-        />
-      )}
 
       {/* 활성 프로필 중 기술/툴 직무가 하나 이상 있을 때만 전역 역량/툴 카드 노출 */}
       {shouldShowTechStack && settings && onSaveSettings && (

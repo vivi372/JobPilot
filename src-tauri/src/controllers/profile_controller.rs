@@ -106,6 +106,7 @@ pub async fn save_profile(
     portfolio_url: String,
     tech_tags: Vec<String>,
     search_keywords: Vec<String>,
+    blacklist_keywords: Option<Vec<String>>,
     saramin_resume_title: Option<String>,
     jobkorea_resume_title: Option<String>,
     incruit_resume_title: Option<String>,
@@ -148,6 +149,7 @@ pub async fn save_profile(
         portfolio_url: portfolio_url.trim().to_string(),
         tech_tags,
         search_keywords,
+        blacklist_keywords: blacklist_keywords.unwrap_or_default(),
         saramin_resume_title,
         jobkorea_resume_title,
         incruit_resume_title,
@@ -193,6 +195,21 @@ pub async fn recommend_blacklist_keywords(
     llm_service
         .recommend_blacklist_keywords(&db_pool, &profile_names, &resolved_trace_id)
         .await
+        .map_err(AppErrorResponse::from)
+}
+
+/// 지정한 `profile_id`의 직무 프로필을 삭제하는 Tauri IPC 커맨드입니다.
+#[tauri::command(rename_all = "snake_case")]
+#[tracing::instrument(skip(db_pool, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+pub async fn delete_profile(
+    db_pool: tauri::State<'_, DbPool>,
+    profile_id: i64,
+    trace_id: Option<String>,
+) -> Result<(), AppErrorResponse> {
+    let resolved_trace_id = trace_util::resolve_trace_id(trace_id.as_deref());
+    tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+    ProfileRepository::delete_profile(&db_pool, profile_id, &resolved_trace_id)
         .map_err(AppErrorResponse::from)
 }
 

@@ -165,6 +165,7 @@ fn main() {
             controllers::profile_controller::recommend_blacklist_keywords,
             controllers::profile_controller::get_profiles,
             controllers::profile_controller::save_profile,
+            controllers::profile_controller::delete_profile,
             controllers::settings_controller::get_settings,
             controllers::settings_controller::save_settings,
             controllers::settings_controller::save_global_skills,

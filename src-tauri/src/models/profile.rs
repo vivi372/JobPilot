@@ -48,6 +48,9 @@ pub struct JobProfile {
     pub tech_tags: Vec<String>,
     /// 채용 플랫폼 검색에 사용할 키워드 목록(SQLite `search_keywords` 컬럼에 JSON 배열 문자열로 저장, 기본값 `'[]'`).
     pub search_keywords: Vec<String>,
+    /// 프로필별 1차 하드 룰 필터링 기피 키워드 목록(SQLite `blacklist_keywords` 컬럼에 JSON 배열 문자열로 저장, 기본값 `'[]'`).
+    #[serde(default)]
+    pub blacklist_keywords: Vec<String>,
     /// 사람인 자동 지원 시 매칭할 이력서 제목(선택 사항).
     pub saramin_resume_title: Option<String>,
     /// 잡코리아 자동 지원 시 매칭할 이력서 제목(선택 사항).

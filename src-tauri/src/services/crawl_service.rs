@@ -284,7 +284,7 @@ impl CrawlService {
     /// - 입력/인자:
     ///   - `&self` - `CrawlService` 참조
     ///   - `profile` - 대상 직무 프로필(`id`, `tech_tags` 사용)
-    ///   - `settings` - 전역 설정(`blacklist_keywords` 사용)
+    ///   - `settings` - 전역 설정(`global_skills` 등 사용)
     ///   - `query_results` - 쿼리별 원시 공고 목록 슬라이스
     ///   - `trace_id` - 분산 추적 식별자
     /// - 반환값: 파이프라인 실행 요약 `CrawlAndRankSummary`
@@ -306,7 +306,7 @@ impl CrawlService {
         let (filtered_queries, total_fetched, filtered_count) =
             self.filter_service.filter_query_results(
                 query_results,
-                &settings.blacklist_keywords,
+                &profile.blacklist_keywords,
                 &resolved_trace_id,
             )?;
 
@@ -506,6 +506,7 @@ mod tests {
             portfolio_url: "https://github.com/jobpilot-test".to_string(),
             tech_tags,
             search_keywords,
+            blacklist_keywords: Vec::new(),
             saramin_resume_title: Some("러스트 백엔드 이력서".to_string()),
             jobkorea_resume_title: Some("백엔드 개발자 이력서".to_string()),
             incruit_resume_title: None,
@@ -767,7 +768,7 @@ mod tests {
         let pool = open_in_memory_pool("trace-e2e-pool").expect("인메모리 DB 생성 실패");
 
         // 중복 및 공백 키워드(" 백엔드 ") 포함 -> 2개 고유 키워드("백엔드", "Rust")만 크롤링되어야 합니다.
-        let (profile_id, _profile) = seed_test_profile(
+        let (profile_id, mut e2e_profile) = seed_test_profile(
             &pool,
             vec![
                 "백엔드".to_string(),
@@ -782,11 +783,9 @@ mod tests {
             ],
         );
 
-        let mut e2e_settings =
-            SettingsRepository::get_settings(&pool, "trace-e2e-settings").expect("기본 설정 조회");
-        e2e_settings.blacklist_keywords = vec!["KDT".to_string(), "국비".to_string()];
-        SettingsRepository::update_settings(&pool, &e2e_settings, "trace-e2e-settings-upd")
-            .expect("테스트 블랙리스트 설정 저장");
+        e2e_profile.blacklist_keywords = vec!["KDT".to_string(), "국비".to_string()];
+        ProfileRepository::update_profile(&pool, &e2e_profile, "trace-e2e-profile-upd")
+            .expect("테스트 프로필 블랙리스트 저장");
 
         let manager = CrawlManager::with_config(mock_crawl_config(&base_url))
             .expect("테스트 CrawlManager 생성 실패");
@@ -1048,14 +1047,14 @@ mod tests {
                 assert_eq!(err_resp.trace_id, "trace-s5-missing");
 
                 // 2) 전원 블랙리스트 탈락 -> Ok(ranked_count == 0) + FILTER_WARN_ALL_DROPPED만 기록 (RANK_WARN_EMPTY_INPUT 미출력)
-                let (_pid_valid, profile_valid) = seed_test_profile(
+                let (_pid_valid, mut profile_valid) = seed_test_profile(
                     &pool,
                     vec!["백엔드".to_string()],
                     vec!["Rust".to_string()],
                 );
-                let mut settings = SettingsRepository::get_settings(&pool, "trace-s5-settings")
+                profile_valid.blacklist_keywords = vec!["KDT".to_string(), "국비".to_string()];
+                let settings = SettingsRepository::get_settings(&pool, "trace-s5-settings")
                     .expect("기본 설정 조회 실패");
-                settings.blacklist_keywords = vec!["KDT".to_string(), "국비".to_string()];
 
                 let all_bad_queries = vec![QueryCrawlResult {
                     query: "백엔드".to_string(),
@@ -1232,7 +1231,7 @@ mod tests {
 
         let (base_url, server_handle) = spawn_mock_server(app).await;
         let pool = open_in_memory_pool("trace-deliv-pool").expect("인메모리 DB 생성 실패");
-        let (_pid, profile) = seed_test_profile(
+        let (_pid, mut profile) = seed_test_profile(
             &pool,
             vec!["백엔드".to_string(), "Rust".to_string()],
             vec![
@@ -1241,9 +1240,9 @@ mod tests {
                 "Docker".to_string(),
             ],
         );
-        let mut settings = SettingsRepository::get_settings(&pool, "trace-deliv-settings")
+        profile.blacklist_keywords = vec!["KDT".to_string(), "국비".to_string()];
+        let settings = SettingsRepository::get_settings(&pool, "trace-deliv-settings")
             .expect("기본 설정 조회 실패");
-        settings.blacklist_keywords = vec!["KDT".to_string(), "국비".to_string()];
 
         let query_results = vec![
             QueryCrawlResult {
@@ -1270,7 +1269,7 @@ mod tests {
         let (filtered_queries, total_fetched, filtered_count) = filter_service
             .filter_query_results(
                 &query_results,
-                &settings.blacklist_keywords,
+                &profile.blacklist_keywords,
                 "trace-deliverable-1",
             )
             .expect("산출물 1 필터링 실패");

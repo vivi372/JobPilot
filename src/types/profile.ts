@@ -36,6 +36,8 @@ export interface JobProfile {
   tech_tags: string[];
   /** 채용 사이트 크롤링에 사용할 다중 검색 키워드 목록 */
   search_keywords: string[];
+  /** 해당 직무 프로필에 적용할 기피 키워드 블랙리스트 */
+  blacklist_keywords?: string[];
   /** 사람인 자동 지원 시 선택할 이력서 제목 (미설정 시 null) */
   saramin_resume_title: string | null;
   /** 잡코리아 자동 지원 시 선택할 이력서 제목 (미설정 시 null) */
@@ -68,6 +70,8 @@ export interface SaveProfileInput {
   tech_tags: string[];
   /** 크롤링 검색 키워드 목록 */
   search_keywords: string[];
+  /** 프로필별 기피 키워드 블랙리스트 (선택 사항) */
+  blacklist_keywords?: string[];
   /** 사람인 매칭 이력서 제목 (미설정 시 null) */
   saramin_resume_title: string | null;
   /** 잡코리아 매칭 이력서 제목 (미설정 시 null) */
@@ -154,6 +158,8 @@ export interface ProfileStoreActions {
   fetchProfiles: () => Promise<void>;
   /** 직무 프로필을 신규 생성하거나 수정하고 로컬 목록을 즉시 반영한다. */
   saveProfile: (input: SaveProfileInput) => Promise<JobProfile>;
+  /** 지정한 직무 프로필을 삭제하고 로컬 목록에서 제거한다. */
+  deleteProfile: (profileId: number) => Promise<void>;
   /** 직무명과 기술 태그를 기반으로 Gemini LLM 다중 검색어를 생성한다. */
   generateKeywords: (
     profileName: string,
@@ -190,6 +196,8 @@ export interface UseJobProfilesResult {
   fetchProfiles: () => Promise<void>;
   /** 직무 프로필을 저장(생성/수정)하는 함수 */
   saveProfile: (input: SaveProfileInput) => Promise<JobProfile>;
+  /** 직무 프로필을 삭제하는 함수 */
+  deleteProfile: (profileId: number) => Promise<void>;
   /** 직무명과 기술 태그로 AI 검색 키워드를 추천받는 함수 */
   generateKeywords: (
     profileName: string,

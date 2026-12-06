@@ -30,6 +30,8 @@ export interface SettingsDrawerProps {
   isSavingProfile: boolean;
   /** 직무 프로필 생성/수정 저장 콜백 */
   onSaveProfile: (input: SaveProfileInput) => Promise<JobProfile>;
+  /** 직무 프로필 삭제 콜백 */
+  onDeleteProfile?: (profileId: number) => Promise<void>;
   /** 직무명과 기술 스택 기반 AI 검색어 추천 콜백 */
   onGenerateKeywords: (
     profileName: string,
@@ -66,6 +68,7 @@ export function SettingsDrawer({
   isGeneratingKeywords,
   isSavingProfile,
   onSaveProfile,
+  onDeleteProfile,
   onGenerateKeywords,
   settings,
   recommendedBlacklist = [],
@@ -160,10 +163,14 @@ export function SettingsDrawer({
               activeProfileId={activeProfileId}
               recommendedKeywords={recommendedKeywords}
               isGeneratingKeywords={isGeneratingKeywords}
+              recommendedBlacklist={recommendedBlacklist}
+              isRecommendingBlacklist={isRecommendingBlacklist}
               isSavingProfile={isSavingProfile}
               settings={settings}
               onSaveProfile={onSaveProfile}
+              onDeleteProfile={onDeleteProfile}
               onGenerateKeywords={onGenerateKeywords}
+              onRecommendBlacklist={onRecommendBlacklist}
               onSaveSettings={onSaveSettings}
             />
           ) : (

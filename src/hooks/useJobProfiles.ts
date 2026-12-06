@@ -24,6 +24,7 @@ export function useJobProfiles(autoFetch = true): UseJobProfilesResult {
   const error = useProfileStore((state) => state.error);
   const fetchProfiles = useProfileStore((state) => state.fetchProfiles);
   const saveProfile = useProfileStore((state) => state.saveProfile);
+  const deleteProfile = useProfileStore((state) => state.deleteProfile);
   const generateKeywords = useProfileStore((state) => state.generateKeywords);
   const setActiveProfileId = useProfileStore(
     (state) => state.setActiveProfileId,
@@ -58,6 +59,7 @@ export function useJobProfiles(autoFetch = true): UseJobProfilesResult {
     error,
     fetchProfiles,
     saveProfile,
+    deleteProfile,
     generateKeywords,
     setActiveProfileId,
   };

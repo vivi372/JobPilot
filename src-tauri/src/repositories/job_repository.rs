@@ -864,6 +864,7 @@ mod tests {
             portfolio_url: "https://github.com/jobpilot".to_string(),
             tech_tags: vec!["Rust".to_string()],
             search_keywords: vec!["백엔드".to_string()],
+            blacklist_keywords: Vec::new(),
             saramin_resume_title: None,
             jobkorea_resume_title: None,
             incruit_resume_title: None,
