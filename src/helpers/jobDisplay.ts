@@ -38,8 +38,8 @@ export const SORT_OPTIONS: readonly {
   value: JobSortOrder;
   label: string;
 }[] = [
-  { value: "RRF_DESC", label: "RRF 앙상블 점수순 (기본)" },
-  { value: "MATCH_SCORE_DESC", label: "기술 매칭 점수순" },
+  { value: "RRF_DESC", label: "적합도 높은 순 (기본)" },
+  { value: "MATCH_SCORE_DESC", label: "보유 역량 일치순" },
   { value: "CREATED_AT_DESC", label: "최신순" },
   { value: "DEADLINE_ASC", label: "마감 임박순" },
 ];

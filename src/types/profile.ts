@@ -44,6 +44,8 @@ export interface JobProfile {
   incruit_resume_title: string | null;
   /** 프로필별 통합 경력 조건 필터 (선택 사항, 미지정 시 기본값 사용) */
   career_filter?: CareerFilter;
+  /** 기술스택/툴 입력 UI 노출 필요 여부 (LLM/휴리스틱 판별) */
+  requires_tech_stack?: boolean;
   /** 프로필 활성화 여부 */
   is_active: boolean;
   /** DB 레코드 최초 생성 시각 문자열 */
@@ -74,6 +76,8 @@ export interface SaveProfileInput {
   incruit_resume_title: string | null;
   /** 프로필별 통합 경력 조건 필터 (선택 사항) */
   career_filter?: CareerFilter;
+  /** 기술스택/툴 입력 필요 여부 (선택 사항) */
+  requires_tech_stack?: boolean;
   /** 프로필 활성화 여부 (선택 사항) */
   is_active?: boolean;
 }
@@ -97,6 +101,32 @@ export interface GenerateKeywordsCommandArgs {
 }
 
 /**
+ * Gemini 직무 분석 및 확장 응답 DTO (`QueryExpansionResponse`).
+ */
+export interface QueryExpansionResponse {
+  /** 분석 대상 직무명 */
+  job_title: string;
+  /** 추천 검색 쿼리 목록 */
+  queries: string[];
+  /** 기술 스택/툴 필터링 필요 여부 */
+  requires_tech_stack: boolean;
+  /** 직무별 맞춤 기피어 추천 목록 */
+  recommended_blacklists: string[];
+  /** 판별 사유 */
+  reason: string;
+}
+
+/**
+ * `save_profile` IPC 커맨드가 반환하는 프로필 저장 + 직무 분석 결과 DTO.
+ */
+export interface SaveProfileResult {
+  /** 저장된 최신 직무 프로필 */
+  profile: JobProfile;
+  /** Gemini(또는 폴백) 직무 분석 결과 */
+  expansion: QueryExpansionResponse;
+}
+
+/**
  * 직무 프로필 관리 Zustand 스토어(`useProfileStore`)의 상태 필드 인터페이스.
  */
 export interface ProfileStoreState {
@@ -106,6 +136,8 @@ export interface ProfileStoreState {
   activeProfileId: number | null;
   /** Gemini LLM이 추천한 임시 다중 검색 키워드 목록 */
   recommendedKeywords: string[];
+  /** 최근 프로필 저장 시 반환된 직무 분석/기피어 추천 결과 */
+  lastExpansion?: QueryExpansionResponse | null;
   /** AI 다중 검색어 추천 API 호출 진행 중 여부 */
   isGeneratingKeywords: boolean;
   /** 프로필 목록 조회 또는 저장 진행 중 여부 */

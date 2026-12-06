@@ -57,10 +57,22 @@ pub struct JobProfile {
     /// 프로필별 통합 경력 조건 필터(최소/최대 연차, 신입/경력무관 포함 여부).
     #[serde(default)]
     pub career_filter: CareerFilter,
+    /// 직무명 기반 Gemini/휴리스틱 판별 결과 기술스택/툴 입력 필요 여부.
+    #[serde(default)]
+    pub requires_tech_stack: bool,
     /// 프로필 활성화 여부(SQLite `is_active` INTEGER `0`/`1`과 매핑).
     pub is_active: bool,
     /// 레코드 최초 생성 시각(SQLite `CURRENT_TIMESTAMP` 문자열, 신규 생성 시 `None`).
     pub created_at: Option<String>,
     /// 레코드 마지막 수정 시각(SQLite `CURRENT_TIMESTAMP` 문자열, 신규 생성 시 `None`).
     pub updated_at: Option<String>,
+}
+
+/// `save_profile` IPC 커맨드가 프로필 저장 및 직무 분석 결과를 함께 반환할 때 사용하는 응답 DTO.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SaveProfileResult {
+    /// 저장된 최신 직무 프로필 엔티티.
+    pub profile: JobProfile,
+    /// Gemini(또는 폴백)가 분석한 직무 확장·기술스택 필요 여부·맞춤 기피어 추천 결과.
+    pub expansion: crate::models::QueryExpansionResponse,
 }

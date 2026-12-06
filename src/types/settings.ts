@@ -63,6 +63,8 @@ export interface AppSettings {
   gemini_api_key: string | null;
   /** 1차 하드 룰 필터에서 자동 제외할 블랙리스트 키워드 목록 */
   blacklist_keywords: string[];
+  /** 전역 보유 기술 스택 및 활용 툴 풀 */
+  global_skills?: string[];
   /** 공고 필터링 및 선호도 평가에 사용할 선호 근무 지역 목록 */
   preferred_locations: string[];
   /** 인앱 웹뷰 세션 유지용 연동 소셜 계정 (`"NONE"` | `"KAKAO"` | `"NAVER"`) */

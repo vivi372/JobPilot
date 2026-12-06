@@ -118,6 +118,24 @@ pub struct GenerateKeywordsRequest {
     pub tech_tags: Vec<String>,
 }
 
+/// Gemini 직무 분석 및 확장 응답 DTO (`QueryExpansionResponse`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct QueryExpansionResponse {
+    /// 분석 대상 직무명.
+    pub job_title: String,
+    /// 직무명 기반 추천 검색 쿼리 목록.
+    #[serde(default)]
+    pub queries: Vec<String>,
+    /// 해당 직무가 기술 스택/툴 필터링을 필요로 하는지 여부.
+    pub requires_tech_stack: bool,
+    /// 직무 특성에 맞춰 추천된 기피어 목록 (5~7개).
+    #[serde(default)]
+    pub recommended_blacklists: Vec<String>,
+    /// 판별 사유 요약.
+    #[serde(default)]
+    pub reason: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

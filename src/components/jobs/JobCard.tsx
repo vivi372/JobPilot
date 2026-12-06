@@ -110,7 +110,7 @@ export function JobCard({
 
             {displayScore >= 90 && (
               <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-bold bg-gradient-to-r from-[#FF6A1A]/20 to-[#FFB300]/20 text-[#FFB648] border border-[#FF9E1B]/40">
-                RRF 상위
+                적합도 높음
               </span>
             )}
 

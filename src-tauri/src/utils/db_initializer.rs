@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS job_profiles (
     career_max INTEGER,
     include_newbie INTEGER NOT NULL DEFAULT 1,
     include_irrelevant INTEGER NOT NULL DEFAULT 1,
+    requires_tech_stack INTEGER NOT NULL DEFAULT 0,
     is_active INTEGER NOT NULL DEFAULT 1,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -56,7 +57,8 @@ CREATE TABLE IF NOT EXISTS job_postings (
 CREATE TABLE IF NOT EXISTS app_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     gemini_api_key TEXT,
-    blacklist_keywords TEXT NOT NULL DEFAULT '["국비","KDT","부트캠프","교육생","훈련생","무료교육","취업연계","파견","상주"]',
+    blacklist_keywords TEXT NOT NULL DEFAULT '[]',
+    global_skills TEXT NOT NULL DEFAULT '[]',
     preferred_locations TEXT NOT NULL DEFAULT '["서울","경기"]',
     linked_social_provider TEXT NOT NULL DEFAULT 'NONE',
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -119,7 +121,9 @@ pub fn initialize_database(conn: &rusqlite::Connection, trace_id: &str) -> Resul
     })?;
 
     ensure_app_settings_linked_social_column(conn, &resolved_trace_id)?;
+    ensure_app_settings_global_skills_column(conn, &resolved_trace_id)?;
     ensure_job_profiles_career_columns(conn, &resolved_trace_id)?;
+    ensure_job_profiles_requires_tech_stack_column(conn, &resolved_trace_id)?;
 
     let deleted_incruit = conn
         .execute("DELETE FROM job_postings WHERE platform = 'INCRUIT'", [])
@@ -205,6 +209,200 @@ fn ensure_app_settings_linked_social_column(
             AppError::database(
                 "MIGRATION_FAILED",
                 format!("linked_social_provider 컬럼 추가에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })?;
+    }
+
+    Ok(())
+}
+
+/// 기존 DB에 `app_settings.global_skills` 컬럼이 없을 경우 멱등하게 추가하고, 기존 프로필의 `tech_tags` 합집합을 1회 이관합니다.
+#[allow(clippy::result_large_err)]
+fn ensure_app_settings_global_skills_column(
+    conn: &rusqlite::Connection,
+    trace_id: &str,
+) -> Result<(), AppError> {
+    let mut stmt = conn
+        .prepare("PRAGMA table_info(app_settings)")
+        .map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("app_settings 스키마 점검에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })?;
+    let columns = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("app_settings 컬럼 목록 조회에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })?;
+
+    let mut has_column = false;
+    for col in columns {
+        if col.map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("app_settings 컬럼명 읽기에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })? == "global_skills"
+        {
+            has_column = true;
+            break;
+        }
+    }
+
+    if !has_column {
+        conn.execute(
+            "ALTER TABLE app_settings ADD COLUMN global_skills TEXT NOT NULL DEFAULT '[]'",
+            [],
+        )
+        .map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("global_skills 컬럼 추가에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })?;
+    }
+
+    // 기존 프로필에 tech_tags가 있고 global_skills가 비어 있으면 1회 이관
+    let current_global: Option<String> = conn
+        .query_row(
+            "SELECT global_skills FROM app_settings WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
+        .ok();
+    if current_global.as_deref() == Some("[]") {
+        let mut prof_stmt = conn
+            .prepare("SELECT tech_tags FROM job_profiles WHERE tech_tags IS NOT NULL AND tech_tags != '[]'")
+            .map_err(|err| {
+                AppError::database(
+                    "MIGRATION_FAILED",
+                    format!("기존 tech_tags 이관 조회에 실패했습니다: {err}"),
+                    trace_id,
+                    err,
+                )
+            })?;
+        let tag_rows = prof_stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|err| {
+                AppError::database(
+                    "MIGRATION_FAILED",
+                    format!("기존 tech_tags 행 읽기에 실패했습니다: {err}"),
+                    trace_id,
+                    err,
+                )
+            })?;
+
+        let mut merged: Vec<String> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for raw_json in tag_rows.flatten() {
+            if let Ok(parsed) = serde_json::from_str::<Vec<String>>(&raw_json) {
+                for tag in parsed {
+                    let trimmed = tag.trim().to_string();
+                    if !trimmed.is_empty() && seen.insert(trimmed.to_ascii_lowercase()) {
+                        merged.push(trimmed);
+                    }
+                }
+            }
+        }
+        if !merged.is_empty() {
+            let migrated_json = serde_json::to_string(&merged).unwrap_or_else(|_| "[]".to_string());
+            conn.execute(
+                "UPDATE app_settings SET global_skills = ?1 WHERE id = 1",
+                rusqlite::params![migrated_json],
+            )
+            .map_err(|err| {
+                AppError::database(
+                    "MIGRATION_FAILED",
+                    format!("global_skills 1회 이관 저장에 실패했습니다: {err}"),
+                    trace_id,
+                    err,
+                )
+            })?;
+        }
+    }
+
+    Ok(())
+}
+
+/// 기존 DB에 `job_profiles.requires_tech_stack` 컬럼이 없을 경우 멱등하게 추가합니다.
+#[allow(clippy::result_large_err)]
+fn ensure_job_profiles_requires_tech_stack_column(
+    conn: &rusqlite::Connection,
+    trace_id: &str,
+) -> Result<(), AppError> {
+    let mut stmt = conn
+        .prepare("PRAGMA table_info(job_profiles)")
+        .map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("job_profiles 스키마 점검에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })?;
+    let columns = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("job_profiles 컬럼 목록 조회에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })?;
+
+    let mut has_column = false;
+    for col in columns {
+        if col.map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("job_profiles 컬럼명 읽기에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })? == "requires_tech_stack"
+        {
+            has_column = true;
+            break;
+        }
+    }
+
+    if !has_column {
+        conn.execute(
+            "ALTER TABLE job_profiles ADD COLUMN requires_tech_stack INTEGER NOT NULL DEFAULT 0",
+            [],
+        )
+        .map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("requires_tech_stack 컬럼 추가에 실패했습니다: {err}"),
+                trace_id,
+                err,
+            )
+        })?;
+        // 기존 프로필 중 tech_tags가 이미 입력된 프로필은 기술스택 필요(1)로 보존
+        conn.execute(
+            "UPDATE job_profiles SET requires_tech_stack = 1 WHERE tech_tags IS NOT NULL AND tech_tags != '[]' AND trim(tech_tags) != ''",
+            [],
+        )
+        .map_err(|err| {
+            AppError::database(
+                "MIGRATION_FAILED",
+                format!("기존 프로필 requires_tech_stack 보정에 실패했습니다: {err}"),
                 trace_id,
                 err,
             )
@@ -325,7 +523,7 @@ mod tests {
         assert!(init_api_key.is_none(), "초기 gemini_api_key는 NULL이어야 합니다");
         assert_eq!(
             init_blacklist,
-            r#"["국비","KDT","부트캠프","교육생","훈련생","무료교육","취업연계","파견","상주"]"#
+            r#"[]"#
         );
         assert_eq!(init_preferred, r#"["서울","경기"]"#);
         assert!(init_updated_at.is_some(), "초기 updated_at 타임스탬프가 설정되어야 합니다");
@@ -390,7 +588,7 @@ mod tests {
         assert_eq!(api_key.as_deref(), Some("test-gemini-key-keep"));
         assert_eq!(
             blacklist_json,
-            r#"["국비","KDT","부트캠프","교육생","훈련생","무료교육","취업연계","파견","상주"]"#
+            r#"[]"#
         );
         assert_eq!(preferred_json, r#"["서울","경기"]"#);
 

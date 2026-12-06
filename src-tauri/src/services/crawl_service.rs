@@ -371,9 +371,19 @@ impl CrawlService {
             .await?;
 
         // 5단계: RRF 정규화(70) + 근무형태(15) + 기술 스택 일치(15) 기반 match_score(0~100) 계산
+        // requires_tech_stack == true인 경우 전역 보유 역량(global_skills)을 우선 사용하고, 비개발 직무(false)는 빈 슬라이스를 전달합니다.
+        let effective_tech_tags: Vec<String> = if profile.requires_tech_stack {
+            if !settings.global_skills.is_empty() {
+                settings.global_skills.clone()
+            } else {
+                profile.tech_tags.clone()
+            }
+        } else {
+            Vec::new()
+        };
         self.ranking_service.calculate_match_scores(
             &mut job_postings,
-            &profile.tech_tags,
+            &effective_tech_tags,
             &resolved_trace_id,
         )?;
 
@@ -500,6 +510,7 @@ mod tests {
             jobkorea_resume_title: Some("백엔드 개발자 이력서".to_string()),
             incruit_resume_title: None,
             career_filter: crate::models::CareerFilter::default(),
+            requires_tech_stack: true,
             is_active: true,
             created_at: None,
             updated_at: None,
@@ -771,6 +782,12 @@ mod tests {
             ],
         );
 
+        let mut e2e_settings =
+            SettingsRepository::get_settings(&pool, "trace-e2e-settings").expect("기본 설정 조회");
+        e2e_settings.blacklist_keywords = vec!["KDT".to_string(), "국비".to_string()];
+        SettingsRepository::update_settings(&pool, &e2e_settings, "trace-e2e-settings-upd")
+            .expect("테스트 블랙리스트 설정 저장");
+
         let manager = CrawlManager::with_config(mock_crawl_config(&base_url))
             .expect("테스트 CrawlManager 생성 실패");
         let service = CrawlService::with_crawl_manager(pool.clone(), manager);
@@ -1036,8 +1053,9 @@ mod tests {
                     vec!["백엔드".to_string()],
                     vec!["Rust".to_string()],
                 );
-                let settings = SettingsRepository::get_settings(&pool, "trace-s5-settings")
+                let mut settings = SettingsRepository::get_settings(&pool, "trace-s5-settings")
                     .expect("기본 설정 조회 실패");
+                settings.blacklist_keywords = vec!["KDT".to_string(), "국비".to_string()];
 
                 let all_bad_queries = vec![QueryCrawlResult {
                     query: "백엔드".to_string(),
@@ -1223,8 +1241,9 @@ mod tests {
                 "Docker".to_string(),
             ],
         );
-        let settings = SettingsRepository::get_settings(&pool, "trace-deliv-settings")
+        let mut settings = SettingsRepository::get_settings(&pool, "trace-deliv-settings")
             .expect("기본 설정 조회 실패");
+        settings.blacklist_keywords = vec!["KDT".to_string(), "국비".to_string()];
 
         let query_results = vec![
             QueryCrawlResult {

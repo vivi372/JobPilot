@@ -161,8 +161,10 @@ export function SettingsDrawer({
               recommendedKeywords={recommendedKeywords}
               isGeneratingKeywords={isGeneratingKeywords}
               isSavingProfile={isSavingProfile}
+              settings={settings}
               onSaveProfile={onSaveProfile}
               onGenerateKeywords={onGenerateKeywords}
+              onSaveSettings={onSaveSettings}
             />
           ) : (
             <SystemSettingsTab

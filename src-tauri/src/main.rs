@@ -167,6 +167,7 @@ fn main() {
             controllers::profile_controller::save_profile,
             controllers::settings_controller::get_settings,
             controllers::settings_controller::save_settings,
+            controllers::settings_controller::save_global_skills,
             controllers::settings_controller::open_social_auth_webview,
             controllers::settings_controller::unlink_social_session,
             controllers::job_controller::get_job_postings,

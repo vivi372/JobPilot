@@ -12,9 +12,17 @@ import {
   X,
 } from "lucide-react";
 import { extractErrorMessage } from "../../services/tauri-client";
-import type { CareerFilter, JobProfile, SaveProfileInput } from "../../types";
+import { useProfileStore } from "../../store";
+import type {
+  AppSettings,
+  CareerFilter,
+  JobProfile,
+  SaveProfileInput,
+} from "../../types";
 import { DEFAULT_CAREER_FILTER } from "../../types/profile";
+import { BlacklistRecommendModal } from "./BlacklistRecommendModal";
 import { CareerFilterSection } from "./CareerFilterSection";
+import { GlobalSkillSection } from "./GlobalSkillSection";
 
 /**
  * 직무 프로필 관리 탭(`ProfileSettingsTab`) 컴포넌트의 Props 인터페이스.
@@ -30,6 +38,8 @@ export interface ProfileSettingsTabProps {
   isGeneratingKeywords: boolean;
   /** 프로필 저장 요청 진행 중 여부 */
   isSavingProfile: boolean;
+  /** 전역 설정 객체 (전역 역량/툴 및 맞춤 기피어 연동용, 선택 사항) */
+  settings?: AppSettings | null;
   /** 직무 프로필 신규 생성 또는 수정 저장 콜백 */
   onSaveProfile: (input: SaveProfileInput) => Promise<JobProfile>;
   /** 직무명과 기술 스택 기반 AI 검색어 추천 콜백 */
@@ -37,6 +47,8 @@ export interface ProfileSettingsTabProps {
     profileName: string,
     techTags: string[],
   ) => Promise<string[]>;
+  /** 전역 설정 저장 콜백 (선택 사항) */
+  onSaveSettings?: (newSettings: AppSettings) => Promise<void>;
 }
 
 /**
@@ -108,8 +120,10 @@ export function ProfileSettingsTab({
   recommendedKeywords,
   isGeneratingKeywords,
   isSavingProfile,
+  settings = null,
   onSaveProfile,
   onGenerateKeywords,
+  onSaveSettings,
 }: ProfileSettingsTabProps) {
   const [selectedId, setSelectedId] = useState<number | "new">(() =>
     resolveInitialTargetId(profiles, activeProfileId),
@@ -126,8 +140,9 @@ export function ProfileSettingsTab({
   const [draft, setDraft] = useState<SaveProfileInput>(() =>
     createDraftFromProfile(selectedProfile),
   );
-  const [newTechTagInput, setNewTechTagInput] = useState("");
   const [newKeywordInput, setNewKeywordInput] = useState("");
+  const [showExpansionCard, setShowExpansionCard] = useState(false);
+  const lastExpansion = useProfileStore((state) => state.lastExpansion ?? null);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     message: string;
@@ -213,7 +228,6 @@ export function ProfileSettingsTab({
     pendingDuplicateDraftRef.current = duplicatedDraft;
     setSelectedId("new");
     setDraft(duplicatedDraft);
-    setNewTechTagInput("");
     setNewKeywordInput("");
     setFeedback({
       type: "success",
@@ -231,66 +245,18 @@ export function ProfileSettingsTab({
     }
     userPickedNewRef.current = targetId === "new";
     setSelectedId(targetId);
-    setNewTechTagInput("");
     setNewKeywordInput("");
     setFeedback(null);
   };
 
-  /**
-   * 쉼표(`,`), 슬래시(`/`), 줄바꿈(`\n`), 탭(`\t`)으로 구분된 기술 스택 문자열을 개별 태그 배열로 분할 정제한다.
-   */
-  const parseBulkTechTags = (raw: string): string[] =>
-    raw
-      .split(/[,/\n\t]+/)
-      .map((item) => item.trim())
-      .filter((item) => item.length > 0);
-
-  /**
-   * 분할된 기술 스택 목록을 기존 `tech_tags`와 대소문자 무시 중복 제거 후 일괄 병합한다.
-   */
-  const appendTechTags = (candidates: string[]) => {
-    if (candidates.length === 0) {
-      return;
-    }
-
-    setDraft((prev) => {
-      const existingLower = new Set(prev.tech_tags.map((tag) => tag.toLowerCase()));
-      const nextTags = [...prev.tech_tags];
-
-      for (const candidate of candidates) {
-        const lower = candidate.toLowerCase();
-        if (!existingLower.has(lower)) {
-          existingLower.add(lower);
-          nextTags.push(candidate);
-        }
-      }
-
-      return { ...prev, tech_tags: nextTags };
-    });
-  };
-
-  /**
-   * 주력 기술 스택 칩을 중복 없이 추가한다. (쉼표 등으로 여러 개 입력 시 일괄 분할 추가)
-   */
-  const handleAddTechTag = () => {
-    const parsed = parseBulkTechTags(newTechTagInput);
-    if (parsed.length === 0) {
-      return;
-    }
-
-    appendTechTags(parsed);
-    setNewTechTagInput("");
-  };
-
-  /**
-   * 주력 기술 스택 칩을 제거한다.
-   */
-  const handleRemoveTechTag = (targetTag: string) => {
-    setDraft((prev) => ({
-      ...prev,
-      tech_tags: prev.tech_tags.filter((tag) => tag !== targetTag),
-    }));
-  };
+  // 활성화된 프로필 중 단 하나라도 requires_tech_stack이 true이면 하단 전역 역량/툴 카드를 노출한다.
+  const shouldShowTechStack = useMemo(
+    () =>
+      profiles
+        .filter((profile) => profile.is_active)
+        .some((profile) => profile.requires_tech_stack === true),
+    [profiles],
+  );
 
   /**
    * 다중 검색어 칩을 중복 없이 추가한다.
@@ -428,6 +394,7 @@ export function ProfileSettingsTab({
       userPickedNewRef.current = false;
       setSelectedId(saved.id);
       setDraft(createDraftFromProfile(saved));
+      setShowExpansionCard(true);
       setFeedback({
         type: "success",
         message: `'${saved.profile_name}' 직무 프로필이 저장되었습니다.`,
@@ -671,67 +638,6 @@ export function ProfileSettingsTab({
           </div>
         </div>
 
-        {/* 주력 기술 스택 태그 */}
-        <div>
-          <label
-            htmlFor="jp-tech-tag-input"
-            className="block text-[11px] font-semibold text-[#8EA7CA] mb-1.5"
-          >
-            주력 기술 스택 (공고 매칭 및 하이라이트 기준)
-          </label>
-          <div className="flex flex-wrap gap-1.5 mb-2">
-            {draft.tech_tags.map((tag) => (
-              <span
-                key={tag}
-                className="jp-mono inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#00D2FF]/15 text-[#5CE4FF] border border-[#00D2FF]/35 text-[11px] font-semibold"
-              >
-                <span>{tag}</span>
-                <button
-                  type="button"
-                  aria-label={`${tag} 기술 태그 삭제`}
-                  onClick={() => handleRemoveTechTag(tag)}
-                  className="hover:text-white"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-          <div className="flex gap-1.5">
-            <input
-              id="jp-tech-tag-input"
-              type="text"
-              placeholder="예: React, TypeScript, Node.js (쉼표로 구분하여 일괄 붙여넣기 가능)"
-              value={newTechTagInput}
-              onChange={(e) => setNewTechTagInput(e.target.value)}
-              onPaste={(e) => {
-                // 쉼표/줄바꿈/탭/슬래시가 포함된 문자열 붙여넣기 시 즉시 여러 칩으로 일괄 분할 등록한다.
-                const pastedText = e.clipboardData.getData("text");
-                if (/[,/\n\t]/.test(pastedText)) {
-                  e.preventDefault();
-                  const parsed = parseBulkTechTags(pastedText);
-                  appendTechTags(parsed);
-                  setNewTechTagInput("");
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  handleAddTechTag();
-                }
-              }}
-              className="flex-1 bg-[#060B14] border border-[#1B2E4C] rounded-lg px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-[#00D2FF]"
-            />
-            <button
-              type="button"
-              onClick={handleAddTechTag}
-              className="px-2.5 py-1 rounded-lg bg-[#162744] hover:bg-[#1E345A] text-xs font-semibold text-slate-200"
-            >
-              추가
-            </button>
-          </div>
-        </div>
-
         {/* 경력 조건 필터 (최소~최대 드롭다운 + 신입/경력무관 체크박스) */}
         <CareerFilterSection
           value={draft.career_filter ?? DEFAULT_CAREER_FILTER}
@@ -827,6 +733,42 @@ export function ProfileSettingsTab({
           </button>
         </div>
       </div>
+
+      {/* 직무 저장 후 Gemini 맞춤 기피어 추천 칩 카드 */}
+      {showExpansionCard && lastExpansion && settings && onSaveSettings && (
+        <BlacklistRecommendModal
+          expansion={lastExpansion}
+          currentBlacklists={settings.blacklist_keywords}
+          onToggleBlacklistKeyword={(keyword) => {
+            const exists = settings.blacklist_keywords.some(
+              (k) => k.toLowerCase() === keyword.toLowerCase(),
+            );
+            const nextBlacklists = exists
+              ? settings.blacklist_keywords.filter(
+                  (k) => k.toLowerCase() !== keyword.toLowerCase(),
+                )
+              : [...settings.blacklist_keywords, keyword];
+            void onSaveSettings({
+              ...settings,
+              blacklist_keywords: nextBlacklists,
+            });
+          }}
+          onDismiss={() => setShowExpansionCard(false)}
+        />
+      )}
+
+      {/* 활성 프로필 중 기술/툴 직무가 하나 이상 있을 때만 전역 역량/툴 카드 노출 */}
+      {shouldShowTechStack && settings && onSaveSettings && (
+        <GlobalSkillSection
+          skills={settings.global_skills ?? []}
+          onSaveSkills={(nextSkills) =>
+            onSaveSettings({
+              ...settings,
+              global_skills: nextSkills,
+            })
+          }
+        />
+      )}
     </div>
   );
 }

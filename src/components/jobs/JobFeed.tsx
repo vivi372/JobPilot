@@ -173,7 +173,7 @@ export function JobFeed({
               className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`}
               aria-hidden="true"
             />
-            <span>{isLoading ? "RRF 랭킹 중..." : "새로고침"}</span>
+            <span>{isLoading ? "공고 분석 중..." : "새로고침"}</span>
           </button>
         </div>
       </div>

@@ -90,7 +90,7 @@ export function RrfScoreBadge({ score, title }: RrfScoreBadgeProps) {
       )}`}
     >
       <Sparkles className="w-3 h-3" aria-hidden="true" />
-      <span>RRF {safeScore}</span>
+      <span>적합도 {safeScore}%</span>
     </span>
   );
 }

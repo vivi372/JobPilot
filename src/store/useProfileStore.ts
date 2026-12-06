@@ -4,7 +4,9 @@ import type {
   GenerateKeywordsCommandArgs,
   JobProfile,
   ProfileStore,
+  QueryExpansionResponse,
   SaveProfileInput,
+  SaveProfileResult,
 } from "../types";
 
 /**
@@ -17,6 +19,7 @@ export const useProfileStore = create<ProfileStore>()((set) => ({
   profiles: [],
   activeProfileId: null,
   recommendedKeywords: [],
+  lastExpansion: null,
   isGeneratingKeywords: false,
   isLoading: false,
   error: null,
@@ -65,10 +68,22 @@ export const useProfileStore = create<ProfileStore>()((set) => ({
     set({ isLoading: true, error: null });
 
     try {
-      const savedProfile = await loggedInvoke<JobProfile, SaveProfileInput>(
-        "save_profile",
-        input,
-      );
+      const rawResponse = await loggedInvoke<
+        SaveProfileResult | JobProfile,
+        SaveProfileInput
+      >("save_profile", input);
+
+      const isWrapped =
+        rawResponse !== null &&
+        typeof rawResponse === "object" &&
+        "profile" in rawResponse &&
+        "expansion" in rawResponse;
+      const savedProfile: JobProfile = isWrapped
+        ? (rawResponse as SaveProfileResult).profile
+        : (rawResponse as JobProfile);
+      const expansion: QueryExpansionResponse | null = isWrapped
+        ? (rawResponse as SaveProfileResult).expansion
+        : null;
 
       set((state) => {
         const exists = state.profiles.some(
@@ -83,6 +98,7 @@ export const useProfileStore = create<ProfileStore>()((set) => ({
         return {
           profiles: nextProfiles,
           activeProfileId: state.activeProfileId ?? savedProfile.id,
+          lastExpansion: expansion ?? state.lastExpansion ?? null,
           isLoading: false,
         };
       });

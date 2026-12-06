@@ -19,6 +19,7 @@ type RawSettingsTuple = (
     Option<String>,
     Option<String>,
     Option<String>,
+    Option<String>,
 );
 
 /// SQLite 결과 행(`rusqlite::Row`)에서 원시 설정 컬럼 튜플을 추출합니다.
@@ -35,6 +36,7 @@ fn extract_raw_settings(row: &rusqlite::Row<'_>) -> Result<RawSettingsTuple, rus
         row.get(3)?,
         row.get(4)?,
         row.get(5)?,
+        row.get(6)?,
     ))
 }
 
@@ -50,6 +52,7 @@ fn map_raw_settings(raw: RawSettingsTuple, trace_id: &str) -> Result<AppSettings
         id,
         gemini_api_key,
         blacklist_keywords_json,
+        global_skills_json,
         preferred_locations_json,
         linked_social_provider_raw,
         updated_at,
@@ -57,6 +60,8 @@ fn map_raw_settings(raw: RawSettingsTuple, trace_id: &str) -> Result<AppSettings
 
     let blacklist_keywords =
         deserialize_string_vec(blacklist_keywords_json, "blacklist_keywords", trace_id)?;
+    let global_skills =
+        deserialize_string_vec(global_skills_json, "global_skills", trace_id)?;
     let preferred_locations =
         deserialize_string_vec(preferred_locations_json, "preferred_locations", trace_id)?;
     let linked_social_provider = linked_social_provider_raw
@@ -68,6 +73,7 @@ fn map_raw_settings(raw: RawSettingsTuple, trace_id: &str) -> Result<AppSettings
         id,
         gemini_api_key,
         blacklist_keywords,
+        global_skills,
         preferred_locations,
         linked_social_provider,
         updated_at,
@@ -92,7 +98,7 @@ impl SettingsRepository {
         let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
         tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
 
-        let sql = "SELECT id, gemini_api_key, blacklist_keywords, preferred_locations, linked_social_provider, updated_at FROM app_settings WHERE id = 1";
+        let sql = "SELECT id, gemini_api_key, blacklist_keywords, global_skills, preferred_locations, linked_social_provider, updated_at FROM app_settings WHERE id = 1";
         let empty_params: [&dyn std::fmt::Debug; 0] = [];
         log_sql(&resolved_trace_id, sql, &empty_params);
 
@@ -138,6 +144,11 @@ impl SettingsRepository {
             "blacklist_keywords",
             &resolved_trace_id,
         )?;
+        let global_skills_json = serialize_string_vec(
+            &settings.global_skills,
+            "global_skills",
+            &resolved_trace_id,
+        )?;
         let preferred_json = serialize_string_vec(
             &settings.preferred_locations,
             "preferred_locations",
@@ -145,13 +156,14 @@ impl SettingsRepository {
         )?;
 
         let normalized_social = normalize_linked_social_provider(&settings.linked_social_provider);
-        let sql = "UPDATE app_settings SET gemini_api_key = ?1, blacklist_keywords = ?2, preferred_locations = ?3, linked_social_provider = ?4, updated_at = CURRENT_TIMESTAMP WHERE id = ?5";
+        let sql = "UPDATE app_settings SET gemini_api_key = ?1, blacklist_keywords = ?2, global_skills = ?3, preferred_locations = ?4, linked_social_provider = ?5, updated_at = CURRENT_TIMESTAMP WHERE id = ?6";
         log_sql(
             &resolved_trace_id,
             sql,
             &[
                 &settings.gemini_api_key,
                 &blacklist_json,
+                &global_skills_json,
                 &preferred_json,
                 &normalized_social,
                 &settings.id,
@@ -165,6 +177,7 @@ impl SettingsRepository {
                 rusqlite::params![
                     &settings.gemini_api_key,
                     &blacklist_json,
+                    &global_skills_json,
                     &preferred_json,
                     &normalized_social,
                     settings.id,
@@ -209,6 +222,51 @@ impl SettingsRepository {
             .map_err(|err| {
                 db_query_error(
                     format!("연동 소셜 계정 갱신에 실패했습니다: {err}"),
+                    &resolved_trace_id,
+                    err,
+                )
+            })?;
+
+        if rows_affected == 0 {
+            return Err(db_not_found(
+                "전역 설정 행(id=1)을 찾을 수 없습니다.",
+                &resolved_trace_id,
+            ));
+        }
+
+        Ok(normalized)
+    }
+
+    /// `app_settings.global_skills` 값만 단독 갱신하고 정제된 목록을 반환합니다.
+    #[allow(clippy::result_large_err)]
+    #[tracing::instrument(skip(conn, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+    pub fn update_global_skills(
+        conn: &DbPool,
+        skills: &[String],
+        trace_id: &str,
+    ) -> Result<Vec<String>, AppError> {
+        let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
+        tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+        let mut seen = std::collections::HashSet::new();
+        let mut normalized = Vec::new();
+        for skill in skills {
+            let trimmed = skill.trim();
+            if !trimmed.is_empty() && seen.insert(trimmed.to_ascii_lowercase()) {
+                normalized.push(trimmed.to_string());
+            }
+        }
+
+        let skills_json = serialize_string_vec(&normalized, "global_skills", &resolved_trace_id)?;
+        let sql = "UPDATE app_settings SET global_skills = ?1, updated_at = CURRENT_TIMESTAMP WHERE id = 1";
+        log_sql(&resolved_trace_id, sql, &[&skills_json]);
+
+        let guard = lock_conn(conn, &resolved_trace_id)?;
+        let rows_affected = guard
+            .execute(sql, rusqlite::params![&skills_json])
+            .map_err(|err| {
+                db_query_error(
+                    format!("전역 기술스택(global_skills) 갱신에 실패했습니다: {err}"),
                     &resolved_trace_id,
                     err,
                 )
@@ -276,20 +334,8 @@ mod tests {
             SettingsRepository::get_settings(&pool, "trace-seed-get").expect("기본 설정 조회 실패");
         assert_eq!(seeded.id, 1);
         assert!(seeded.gemini_api_key.is_none());
-        assert_eq!(
-            seeded.blacklist_keywords,
-            vec![
-                "국비",
-                "KDT",
-                "부트캠프",
-                "교육생",
-                "훈련생",
-                "무료교육",
-                "취업연계",
-                "파견",
-                "상주"
-            ]
-        );
+        assert!(seeded.blacklist_keywords.is_empty());
+        assert!(seeded.global_skills.is_empty());
         assert_eq!(seeded.preferred_locations, vec!["서울", "경기"]);
         assert!(seeded.updated_at.is_some());
 
@@ -297,6 +343,7 @@ mod tests {
             id: 1,
             gemini_api_key: Some("AIza-test-key-12345".to_string()),
             blacklist_keywords: vec!["국비".to_string(), "SI파견".to_string()],
+            global_skills: vec!["Rust".to_string(), "TypeScript".to_string()],
             preferred_locations: vec!["서울".to_string(), "판교".to_string(), "재택".to_string()],
             linked_social_provider: "KAKAO".to_string(),
             updated_at: None,
@@ -331,6 +378,7 @@ mod tests {
             id: 2,
             gemini_api_key: None,
             blacklist_keywords: vec!["국비".to_string()],
+            global_skills: Vec::new(),
             preferred_locations: vec!["서울".to_string()],
             linked_social_provider: "NONE".to_string(),
             updated_at: None,
@@ -414,6 +462,7 @@ mod tests {
                 id: 1,
                 gemini_api_key: Some("unmasked-secret-key-999".to_string()),
                 blacklist_keywords: vec!["국비".to_string()],
+                global_skills: Vec::new(),
                 preferred_locations: vec!["서울".to_string()],
                 linked_social_provider: "NONE".to_string(),
                 updated_at: None,
@@ -449,7 +498,7 @@ mod tests {
             "마스킹 없는 바인딩 파라미터가 로그에 포함되어야 합니다:\n{output}"
         );
         assert!(
-            output.contains("SELECT id, gemini_api_key, blacklist_keywords, preferred_locations, linked_social_provider, updated_at FROM app_settings WHERE id = 1"),
+            output.contains("SELECT id, gemini_api_key, blacklist_keywords, global_skills, preferred_locations, linked_social_provider, updated_at FROM app_settings WHERE id = 1"),
             "SELECT SQL 전문이 로그에 포함되어야 합니다:\n{output}"
         );
         // 두 번째 호출(빈 trace_id)에서도 유효한 UUID v4가 db::query DEBUG 로그에 기록되었는지 확인합니다.

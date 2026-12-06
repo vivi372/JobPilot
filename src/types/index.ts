@@ -41,7 +41,9 @@ export type {
   ProfileStore,
   ProfileStoreActions,
   ProfileStoreState,
+  QueryExpansionResponse,
   SaveProfileInput,
+  SaveProfileResult,
   UseJobProfilesResult,
 } from "./profile";
 export type {

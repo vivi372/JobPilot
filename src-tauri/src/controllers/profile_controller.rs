@@ -2,8 +2,8 @@
 //!
 //! - 목적: 요청 페이로드의 필수 입력 검증, 분산 추적 식별자(`trace_id`) 스팬 바인딩 및 `LlmService` 위임과 표준 응답 변환만 담당하며, 직접적인 SQL 쿼리나 HTTP 호출을 수행하지 않습니다.
 
-use crate::models::{CareerFilter, GenerateKeywordsRequest, JobProfile};
-use crate::repositories::{DbPool, ProfileRepository};
+use crate::models::{CareerFilter, GenerateKeywordsRequest, JobProfile, SaveProfileResult};
+use crate::repositories::{DbPool, ProfileRepository, SettingsRepository};
 use crate::services::LlmService;
 use crate::utils::error_util::{AppDomain, AppErrorResponse, UxTag};
 use crate::utils::trace_util;
@@ -95,11 +95,11 @@ pub fn get_profiles(
         .map_err(AppErrorResponse::from)
 }
 
-/// 직무 프로필을 신규 생성하거나 기존 프로필을 수정 저장하는 Tauri IPC 커맨드입니다.
+/// 직무 프로필을 신규 생성하거나 기존 프로필을 수정 저장하고, Gemini(또는 폴백) 직무 분석 결과를 함께 반환하는 Tauri IPC 커맨드입니다.
 #[allow(clippy::too_many_arguments)]
 #[tauri::command(rename_all = "snake_case")]
 #[tracing::instrument(skip(db_pool, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
-pub fn save_profile(
+pub async fn save_profile(
     db_pool: tauri::State<'_, DbPool>,
     id: Option<i64>,
     profile_name: String,
@@ -110,9 +110,10 @@ pub fn save_profile(
     jobkorea_resume_title: Option<String>,
     incruit_resume_title: Option<String>,
     career_filter: Option<CareerFilter>,
+    requires_tech_stack: Option<bool>,
     is_active: Option<bool>,
     trace_id: Option<String>,
-) -> Result<JobProfile, AppErrorResponse> {
+) -> Result<SaveProfileResult, AppErrorResponse> {
     let resolved_trace_id = trace_util::resolve_trace_id(trace_id.as_deref());
     tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
 
@@ -127,6 +128,20 @@ pub fn save_profile(
         ));
     }
 
+    let settings = SettingsRepository::get_settings(&db_pool, &resolved_trace_id)
+        .map_err(AppErrorResponse::from)?;
+    let expansion = LlmService::new()
+        .map_err(AppErrorResponse::from)?
+        .expand_job_profile(
+            &db_pool,
+            &trimmed_name,
+            &settings.global_skills,
+            &resolved_trace_id,
+        )
+        .await
+        .map_err(AppErrorResponse::from)?;
+
+    let resolved_requires_tech_stack = requires_tech_stack.unwrap_or(expansion.requires_tech_stack);
     let profile_model = JobProfile {
         id,
         profile_name: trimmed_name,
@@ -137,6 +152,7 @@ pub fn save_profile(
         jobkorea_resume_title,
         incruit_resume_title,
         career_filter: career_filter.unwrap_or_default(),
+        requires_tech_stack: resolved_requires_tech_stack,
         is_active: is_active.unwrap_or(true),
         created_at: None,
         updated_at: None,
@@ -152,8 +168,14 @@ pub fn save_profile(
             .map_err(AppErrorResponse::from)?,
     };
 
-    ProfileRepository::get_profile_by_id_or_not_found(&db_pool, saved_id, &resolved_trace_id)
-        .map_err(AppErrorResponse::from)
+    let saved_profile =
+        ProfileRepository::get_profile_by_id_or_not_found(&db_pool, saved_id, &resolved_trace_id)
+            .map_err(AppErrorResponse::from)?;
+
+    Ok(SaveProfileResult {
+        profile: saved_profile,
+        expansion,
+    })
 }
 
 /// 등록된 직무 프로필 이름 목록을 기반으로 Gemini LLM에게 기피 키워드(5~7개) 추천을 요청하는 Tauri IPC 커맨드입니다.

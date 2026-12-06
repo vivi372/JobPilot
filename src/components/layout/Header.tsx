@@ -119,7 +119,7 @@ export function Header({
                   </span>
                 </h1>
                 <span className="jp-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#00D2FF]/12 text-[#4CE4FF] border border-[#00D2FF]/25 leading-none">
-                  RRF
+                  AI
                 </span>
               </div>
               <p className="text-[11px] text-[#7A94B8] mt-1 leading-none hidden sm:block truncate">

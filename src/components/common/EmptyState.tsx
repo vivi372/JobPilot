@@ -40,8 +40,8 @@ export function EmptyState({
           등록된 직무 프로필이 없습니다
         </h3>
         <p className="text-xs text-[#7D97BA] mt-1.5 max-w-md mx-auto leading-relaxed">
-          희망 직무명, 다중 검색어, 보유 기술 스택을 등록하면 3개 채용 사이트에서
-          맞춤형 공고를 수집하고 RRF 점수로 자동 정렬해 드립니다.
+          희망 직무명과 검색어를 등록하면 채용 사이트에서 맞춤형 공고를 수집하고
+          적합도 순으로 자동 정렬해 드립니다.
         </p>
         <div className="mt-5 flex justify-center">
           <button
@@ -109,7 +109,7 @@ export function EmptyState({
             className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`}
             aria-hidden="true"
           />
-          <span>{isLoading ? "RRF 랭킹 중..." : "새로고침 / 수집 시작"}</span>
+          <span>{isLoading ? "공고 분석 중..." : "새로고침 / 수집 시작"}</span>
         </button>
       </div>
     </div>

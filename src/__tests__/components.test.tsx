@@ -76,6 +76,7 @@ function createProfileFixture(overrides: Partial<JobProfile> = {}): JobProfile {
     saramin_resume_title: "사람인 백엔드 이력서",
     jobkorea_resume_title: "잡코리아 백엔드 이력서",
     incruit_resume_title: "인크루트 백엔드 이력서",
+    requires_tech_stack: true,
     is_active: true,
     ...overrides,
   };
@@ -858,18 +859,18 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
     fireEvent.click(screen.getByRole("button", { name: "설정" }));
     const drawer = screen.getByRole("dialog", { name: "JobPilot 환경 설정" });
 
-    const techInput = within(drawer).getByPlaceholderText(
-      /쉼표로 구분하여 일괄 붙여넣기 가능/,
-    );
+    const techInput = within(drawer).getByPlaceholderText(/일괄 붙여넣기 가능/);
     fireEvent.paste(techInput, {
       clipboardData: {
         getData: () => "React, TypeScript, Next.js",
       },
     });
 
-    expect(within(drawer).getByText("React")).not.toBeNull();
-    expect(within(drawer).getByText("TypeScript")).not.toBeNull();
-    expect(within(drawer).getByText("Next.js")).not.toBeNull();
+    await waitFor(() => {
+      expect(within(drawer).getByText("React")).not.toBeNull();
+      expect(within(drawer).getByText("TypeScript")).not.toBeNull();
+      expect(within(drawer).getByText("Next.js")).not.toBeNull();
+    });
 
     // 3) 시스템 설정 탭 -> [AI 기피어 추천] 클릭 후 추천 칩 클릭 시 블랙리스트에 추가된다.
     fireEvent.click(within(drawer).getByRole("tab", { name: "시스템 설정" }));
@@ -972,5 +973,37 @@ describe("Task 09 UI 컴포넌트 통합 인수 테스트 (Test Matrix)", () => 
       expect(targetCard).not.toBeNull();
       expect(targetCard?.getAttribute("data-job-status")).toBe("APPLIED");
     });
+  });
+
+  it("Scenario 9 (Task 14): 비개발 직무 단독 시 전역 기술스택 카드가 은닉되고, 개발 직무 포함 시 노출되며 RRF 용어가 적합도로 추상화된다", async () => {
+    setupMockIpc({
+      profiles: [
+        createProfileFixture({
+          id: 10,
+          profile_name: "콘텐츠 마케터",
+          tech_tags: [],
+          search_keywords: ["콘텐츠 마케터", "디지털 마케팅"],
+          requires_tech_stack: false,
+          is_active: true,
+        }),
+      ],
+    });
+
+    const { container } = render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText("시니어 백엔드 엔지니어")).not.toBeNull();
+    });
+
+    // 1) 공고 카드에 RRF 대신 적합도 뱃지/높음 라벨이 표시된다.
+    expect(container.textContent).toContain("적합도 92%");
+    expect(container.textContent).toContain("적합도 높음");
+    expect(container.textContent).not.toContain("RRF 92");
+
+    // 2) 비개발 직무만 활성화된 상태에서는 전역 역량/툴 입력 카드가 DOM에 존재하지 않는다.
+    fireEvent.click(screen.getByRole("button", { name: "설정" }));
+    const drawer = screen.getByRole("dialog", { name: "JobPilot 환경 설정" });
+    expect(within(drawer).queryByTestId("global-skill-section")).toBeNull();
+    expect(within(drawer).queryByText(/보유 전문 역량 및 활용 툴/)).toBeNull();
   });
 });

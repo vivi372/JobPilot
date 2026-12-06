@@ -17,6 +17,9 @@ pub struct AppSettings {
     pub gemini_api_key: Option<String>,
     /// 공고 수집 시 자동 제외할 블랙리스트 키워드 목록(DB: JSON TEXT).
     pub blacklist_keywords: Vec<String>,
+    /// 전역 보유 기술 스택 및 활용 툴 풀(DB: JSON TEXT).
+    #[serde(default)]
+    pub global_skills: Vec<String>,
     /// 사용자가 선호하는 근무 지역 목록(DB: JSON TEXT).
     pub preferred_locations: Vec<String>,
     /// 세션 유지 및 소셜 자동 재인증에 연동된 소셜 계정 제공자(`"NONE"` | `"KAKAO"` | `"NAVER"`).

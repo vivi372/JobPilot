@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::models::{
     GeminiContent, GeminiErrorResponse, GeminiGenerationConfig, GeminiPart, GeminiRequest,
-    GeminiResponse, GenerateKeywordsRequest,
+    GeminiResponse, GenerateKeywordsRequest, QueryExpansionResponse,
 };
 use crate::repositories::{DbPool, SettingsRepository};
 use crate::utils::error_util::{build_error_code, AppDomain, AppError, AppErrorResponse, UxTag};
@@ -372,6 +372,113 @@ Target Job Title: {profile_name}"
         Ok(deduped)
     }
 
+    /// 직무명 저장 시 기술스택 필요 여부(`requires_tech_stack`)와 직무 맞춤 기피어(`recommended_blacklists`)를 분석·반환합니다.
+    ///
+    /// - 목적: 개발/인프라/데이터/UI·UX 디자인 등 특정 툴·스택 지식이 필수인 직무는 `requires_tech_stack = true`,
+    ///   마케팅/영업/경영지원/기획/회계 등 일반 직무는 `false`로 판별하고 직무 특성에 맞는 기피어(5~7개)를 제안합니다.
+    /// - 에러 방어: Gemini API 키 미설정 또는 호출 실패 시에도 프로필 저장 흐름이 끊기지 않도록 결정적 휴리스틱 폴백 결과를 반환합니다.
+    #[allow(clippy::result_large_err)]
+    #[tracing::instrument(skip(self, db_pool, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+    pub async fn expand_job_profile(
+        &self,
+        db_pool: &DbPool,
+        job_title: &str,
+        global_skills: &[String],
+        trace_id: &str,
+    ) -> Result<QueryExpansionResponse, AppError> {
+        let resolved_trace_id = trace_util::normalize_or_generate_trace_id(trace_id);
+        tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+        let trimmed_title = job_title.trim();
+        if trimmed_title.is_empty() {
+            return Err(AppError::Structured(AppErrorResponse::new(
+                AppDomain::Profile,
+                UxTag::Field,
+                "EMPTY_NAME",
+                "직무 프로필 이름은 비어 있을 수 없습니다.",
+                &resolved_trace_id,
+            )));
+        }
+
+        let settings = SettingsRepository::get_settings(db_pool, &resolved_trace_id)?;
+        let api_key = match settings
+            .gemini_api_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|key| !key.is_empty())
+        {
+            Some(key) => key.to_string(),
+            None => {
+                tracing::warn!(
+                    trace_id = %resolved_trace_id,
+                    job_title = %trimmed_title,
+                    "Gemini API 키가 설정되지 않아 휴리스틱 기반 직무 분석 폴백을 반환합니다."
+                );
+                return Ok(build_fallback_expansion(trimmed_title, global_skills));
+            }
+        };
+
+        let skills_str = if global_skills.is_empty() {
+            "없음".to_string()
+        } else {
+            global_skills.join(", ")
+        };
+        let prompt_text = format!(
+            "당신은 한국 채용 시장(사람인, 잡코리아) 전문 커리어 컨설턴트입니다.\n\
+             아래 직무명과 전역 보유 역량을 분석하여 반드시 순수 JSON 객체 하나만 출력하세요.\n\n\
+             [판별 기준]\n\
+             - 소프트웨어 개발, 인프라, 데이터 분석, AI/ML, 보안, QA, UI/UX 디자인, 퍼블리싱 등 특정 툴/기술 스택 지식이 필수적인 직무 -> requires_tech_stack: true\n\
+             - 마케팅, 영업, 경영지원/총무, 인사, 기획, 회계, CS 등 툴 지식보다 업무 경험 및 자격 조건이 중심인 일반 직무 -> requires_tech_stack: false\n\n\
+             [입력]\n\
+             - 직무명: {trimmed_title}\n\
+             - 전역 보유 스택/툴: {skills_str}\n\n\
+             [출력 JSON 스키마]\n\
+             {{\n\
+               \"job_title\": \"{trimmed_title}\",\n\
+               \"queries\": [\"검색어1\", \"검색어2\", \"검색어3\"],\n\
+               \"requires_tech_stack\": true,\n\
+               \"recommended_blacklists\": [\"기피어1\", \"기피어2\", \"기피어3\", \"기피어4\", \"기피어5\"],\n\
+               \"reason\": \"한 줄 판별 사유\"\n\
+             }}"
+        );
+
+        let gemini_request = GeminiRequest {
+            contents: vec![GeminiContent {
+                parts: vec![GeminiPart { text: prompt_text }],
+            }],
+            generation_config: Some(GeminiGenerationConfig {
+                response_mime_type: "application/json".to_string(),
+                temperature: Some(0.2),
+            }),
+        };
+
+        let endpoint_url = self.build_endpoint_url();
+        match self
+            .send_generate_content_request(&endpoint_url, &api_key, &gemini_request, &resolved_trace_id)
+            .await
+        {
+            Ok(body_text) => match parse_query_expansion_response(&body_text, trimmed_title, &resolved_trace_id) {
+                Ok(parsed) => Ok(parsed),
+                Err(err) => {
+                    tracing::warn!(
+                        trace_id = %resolved_trace_id,
+                        error = %err,
+                        "Gemini 직무 분석 JSON 파싱 실패로 휴리스틱 폴백을 사용합니다."
+                    );
+                    Ok(build_fallback_expansion(trimmed_title, global_skills))
+                }
+            },
+            Err(err) => {
+                tracing::warn!(
+                    trace_id = %resolved_trace_id,
+                    error = %err,
+                    "Gemini 직무 분석 호출 실패로 휴리스틱 폴백을 사용합니다."
+                );
+                Ok(build_fallback_expansion(trimmed_title, global_skills))
+            }
+        }
+    }
+
     /// 설정된 `base_url`과 `model`을 조합해 쿼리 시크릿이 없는 Gemini `generateContent` 엔드포인트 URL을 생성합니다.
     ///
     /// - 목적: 로깅 및 요청 URL 구성 시 `base_url` 끝 슬래시 유무와 무관하게 일관된 경로를 만듭니다.
@@ -723,6 +830,139 @@ fn build_fallback_keywords(profile_name: &str, tech_tags: &[String]) -> Vec<Stri
     seeds.push(profile_name.trim().to_string());
     seeds.extend(tech_tags.iter().cloned());
     normalize_and_bound_keywords(seeds, profile_name, tech_tags)
+}
+
+/// 직무명을 기반으로 기술스택/툴 입력 UI 노출 필요 여부를 결정적으로 판별합니다.
+fn infer_requires_tech_stack(job_title: &str) -> bool {
+    let lower = job_title.trim().to_ascii_lowercase();
+    const TECH_ROLE_KEYWORDS: &[&str] = &[
+        "개발",
+        "엔지니어",
+        "프로그래머",
+        "백엔드",
+        "프론트엔드",
+        "풀스택",
+        "소프트웨어",
+        "데이터",
+        "머신러닝",
+        "devops",
+        "인프라",
+        "클라우드",
+        "보안",
+        "qa",
+        "테스트",
+        "퍼블리셔",
+        "ui",
+        "ux",
+        "디자이너",
+        "ios",
+        "android",
+        "모바일",
+        "rust",
+        "java",
+        "python",
+        "react",
+        "node",
+        "sql",
+        "ai",
+        "ml",
+    ];
+    TECH_ROLE_KEYWORDS.iter().any(|kw| lower.contains(kw))
+}
+
+/// API 키 미설정 또는 LLM 응답 실패 시 사용하는 결정적 직무 분석 폴백 생성기입니다.
+fn build_fallback_expansion(job_title: &str, global_skills: &[String]) -> QueryExpansionResponse {
+    let trimmed = job_title.trim();
+    let requires_tech_stack = infer_requires_tech_stack(trimmed);
+    let queries = if requires_tech_stack {
+        build_fallback_keywords(trimmed, global_skills)
+    } else {
+        build_fallback_keywords(trimmed, &[])
+    };
+
+    let (recommended_blacklists, reason) = if requires_tech_stack {
+        (
+            vec![
+                "국비".to_string(),
+                "KDT".to_string(),
+                "부트캠프".to_string(),
+                "교육생".to_string(),
+                "파견".to_string(),
+                "상주".to_string(),
+            ],
+            "개발·데이터·디자인 등 기술 스택 및 전문 툴 역량이 요구되는 직무입니다.".to_string(),
+        )
+    } else {
+        (
+            vec![
+                "TM".to_string(),
+                "아웃바운드".to_string(),
+                "단순노무".to_string(),
+                "전화영업".to_string(),
+                "방문판매".to_string(),
+                "프리랜서".to_string(),
+            ],
+            "기술 스택보다 직무 경험 및 자격 요건이 중심인 일반 직무입니다.".to_string(),
+        )
+    };
+
+    QueryExpansionResponse {
+        job_title: trimmed.to_string(),
+        queries,
+        requires_tech_stack,
+        recommended_blacklists,
+        reason,
+    }
+}
+
+/// Gemini 응답 본문에서 `QueryExpansionResponse` JSON 객체를 추출·역직렬화합니다.
+#[allow(clippy::result_large_err)]
+fn parse_query_expansion_response(
+    response_body: &str,
+    fallback_job_title: &str,
+    trace_id: &str,
+) -> Result<QueryExpansionResponse, AppError> {
+    let parsed_resp: GeminiResponse = serde_json::from_str(response_body).map_err(|err| {
+        AppError::Structured(AppErrorResponse::new(
+            AppDomain::Llm,
+            UxTag::Warn,
+            "PARSE_FAILED",
+            format!("Gemini 응답 JSON 역직렬화에 실패했습니다: {err}"),
+            trace_id,
+        ))
+    })?;
+
+    let raw_text = parsed_resp
+        .candidates
+        .as_deref()
+        .and_then(|c| c.first())
+        .and_then(|c| c.content.parts.first())
+        .map(|p| p.text.as_str())
+        .unwrap_or("")
+        .trim();
+
+    let cleaned = raw_text
+        .strip_prefix("```json")
+        .or_else(|| raw_text.strip_prefix("```"))
+        .unwrap_or(raw_text)
+        .strip_suffix("```")
+        .unwrap_or(raw_text)
+        .trim();
+
+    let mut expansion: QueryExpansionResponse = serde_json::from_str(cleaned).map_err(|err| {
+        AppError::Structured(AppErrorResponse::new(
+            AppDomain::Llm,
+            UxTag::Warn,
+            "PARSE_FAILED",
+            format!("직무 분석 JSON 파싱에 실패했습니다: {err}"),
+            trace_id,
+        ))
+    })?;
+
+    if expansion.job_title.trim().is_empty() {
+        expansion.job_title = fallback_job_title.to_string();
+    }
+    Ok(expansion)
 }
 
 #[cfg(test)]
@@ -1532,5 +1772,51 @@ mod tests {
         println!("=== DELIVERABLE 2: generate_search_keywords Vec<String> JSON ===");
         println!("{keywords_pretty}");
         println!("=== END DELIVERABLE 2 ===");
+    }
+
+    /// Task 14 시나리오 1: 비개발 직무("콘텐츠 마케터") 분석 시 `requires_tech_stack == false`와 마케팅 맞춤 기피어를 반환하는지 검증합니다.
+    #[tokio::test]
+    async fn test_expand_job_profile_content_marketer_hides_tech_stack() {
+        let pool = open_in_memory_pool("expand-marketer").expect("인메모리 풀 생성 실패");
+        let service = LlmService::new().expect("LlmService 생성 실패");
+        let expansion = service
+            .expand_job_profile(&pool, "콘텐츠 마케터", &[], "trace-expand-marketer")
+            .await
+            .expect("마케터 직무 분석 성공");
+
+        assert_eq!(expansion.job_title, "콘텐츠 마케터");
+        assert!(!expansion.requires_tech_stack);
+        assert!(expansion.recommended_blacklists.contains(&"TM".to_string()));
+        assert!(expansion
+            .recommended_blacklists
+            .contains(&"아웃바운드".to_string()));
+        println!(
+            "MARKETER_EXPANSION={}",
+            serde_json::to_string_pretty(&expansion).unwrap()
+        );
+    }
+
+    /// Task 14 시나리오 2: 개발 직무("백엔드 개발자") 분석 시 `requires_tech_stack == true`와 개발 맞춤 기피어를 반환하는지 검증합니다.
+    #[tokio::test]
+    async fn test_expand_job_profile_backend_developer_shows_tech_stack() {
+        let pool = open_in_memory_pool("expand-backend").expect("인메모리 풀 생성 실패");
+        let service = LlmService::new().expect("LlmService 생성 실패");
+        let expansion = service
+            .expand_job_profile(
+                &pool,
+                "백엔드 개발자",
+                &["Java".to_string(), "Spring".to_string()],
+                "trace-expand-backend",
+            )
+            .await
+            .expect("백엔드 직무 분석 성공");
+
+        assert_eq!(expansion.job_title, "백엔드 개발자");
+        assert!(expansion.requires_tech_stack);
+        assert!(expansion.recommended_blacklists.contains(&"국비".to_string()));
+        println!(
+            "BACKEND_EXPANSION={}",
+            serde_json::to_string_pretty(&expansion).unwrap()
+        );
     }
 }

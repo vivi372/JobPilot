@@ -20,10 +20,10 @@ pub use job::{JobPosting, JobStatus};
 pub use llm_models::{
     GeminiCandidate, GeminiCandidateContent, GeminiContent, GeminiErrorResponse,
     GeminiGenerationConfig, GeminiPart, GeminiRequest, GeminiResponse, GeminiResponsePart,
-    GenerateKeywordsRequest,
+    GenerateKeywordsRequest, QueryExpansionResponse,
 };
 #[allow(unused_imports)] // Task 03~08 프로필·서비스·컨트롤러 계층에서 사용 예정
-pub use profile::{CareerFilter, JobProfile};
+pub use profile::{CareerFilter, JobProfile, SaveProfileResult};
 #[allow(unused_imports)] // Task 05~08 랭킹 서비스·크롤링 오케스트레이터·IPC 계층에서 사용 예정
 pub use ranking_models::{CrawlAndRankSummary, QueryCrawlResult, RankedJobCandidate};
 #[allow(unused_imports)] // Task 07~08 Axum 세션 컨트롤러·Tauri IPC 계층에서 사용 예정

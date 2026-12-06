@@ -19,6 +19,9 @@ pub struct SaveSettingsPayload {
     pub gemini_api_key: Option<String>,
     /// 1차 하드 룰 필터 블랙리스트 키워드 목록.
     pub blacklist_keywords: Vec<String>,
+    /// 전역 보유 기술 스택 및 활용 툴 목록.
+    #[serde(default)]
+    pub global_skills: Vec<String>,
     /// 선호 근무 지역 목록.
     pub preferred_locations: Vec<String>,
     /// 세션 유지 및 소셜 자동 재인증에 연동된 소셜 계정 제공자(`"NONE"` | `"KAKAO"` | `"NAVER"`).
@@ -67,12 +70,28 @@ pub fn save_settings(
         id: if settings.id > 0 { settings.id } else { 1 },
         gemini_api_key: settings.gemini_api_key,
         blacklist_keywords: settings.blacklist_keywords,
+        global_skills: settings.global_skills,
         preferred_locations: settings.preferred_locations,
         linked_social_provider: normalize_linked_social_provider(&settings.linked_social_provider),
         updated_at: settings.updated_at,
     };
 
     SettingsRepository::update_settings(&db_pool, &model, &resolved_trace_id)
+        .map_err(AppErrorResponse::from)
+}
+
+/// 전역 보유 기술 스택 및 활용 툴(`app_settings.global_skills`)을 단독 저장하는 Tauri IPC 커맨드입니다.
+#[tauri::command(rename_all = "snake_case")]
+#[tracing::instrument(skip(db_pool, trace_id), fields(trace_id = tracing::field::Empty), ret, err)]
+pub fn save_global_skills(
+    db_pool: tauri::State<'_, DbPool>,
+    global_skills: Vec<String>,
+    trace_id: Option<String>,
+) -> Result<Vec<String>, AppErrorResponse> {
+    let resolved_trace_id = trace_util::resolve_trace_id(trace_id.as_deref());
+    tracing::Span::current().record("trace_id", resolved_trace_id.as_str());
+
+    SettingsRepository::update_global_skills(&db_pool, &global_skills, &resolved_trace_id)
         .map_err(AppErrorResponse::from)
 }
 

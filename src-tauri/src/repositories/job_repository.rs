@@ -868,6 +868,7 @@ mod tests {
             jobkorea_resume_title: None,
             incruit_resume_title: None,
             career_filter: crate::models::CareerFilter::default(),
+            requires_tech_stack: true,
             is_active: true,
             created_at: None,
             updated_at: None,
